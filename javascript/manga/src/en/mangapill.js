@@ -8,7 +8,7 @@ const mangayomiSources = [
     iconUrl: "https://www.google.com/s2/favicons?sz=256&domain=https://mangapill.com",
     typeSource: "single",
     itemType: 0,
-    version: "2.0.0",
+    version: "2.0.1",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -29,6 +29,14 @@ class DefaultExtension extends MProvider {
   }
 
   get headers() {
+    return { Referer: this.siteBase + "/" };
+  }
+
+  // The page images live on a CDN that answers 403 without a Referer from the
+  // site, and the reader only sends what this returns (see headersProvider in
+  // the app). Without this the reader shows "Failed to load
+  // https://cdn.readdetectiveconan.com/..." for every page.
+  getHeaders(url) {
     return { Referer: this.siteBase + "/" };
   }
 

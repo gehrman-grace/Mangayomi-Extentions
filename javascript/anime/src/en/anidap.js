@@ -4,7 +4,7 @@ const mangayomiSources = [
     "id": 543219876,
     "lang": "en",
     "baseUrl": "https://anidap.lol",
-    "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://anidap.lol",
+    "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Anime/en.anidap.png",
     "typeSource": "single",
     "itemType": 1,
     "version": "1.10.6",

@@ -4,7 +4,7 @@ const mangayomiSources = [
     "id": 1183439094,
     "lang": "en",
     "baseUrl": "https://hianime.fm",
-    "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://hianime.fm",
+    "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Anime/en.hianime.png",
     "typeSource": "single",
     "itemType": 1,
     "version": "0.7.4",

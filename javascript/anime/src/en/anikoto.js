@@ -4,7 +4,7 @@ const mangayomiSources = [
     "id": 1356478902,
     "lang": "en",
     "baseUrl": "https://anikototv.bz",
-    "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://anikototv.bz",
+    "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Anime/en.anikoto.png",
     "typeSource": "single",
     "itemType": 1,
     "version": "0.4.31",

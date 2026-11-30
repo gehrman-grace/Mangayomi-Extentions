@@ -4,17 +4,17 @@
         "name": "Novel Fire",
         "site": "https://novelfire.net",
         "lang": "en",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "url": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/novel/src/en/novelfire.js",
-        "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://novelfire.net"
+        "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Novel/en.novelfire.png"
     },
     {
         "id": "royalroad",
         "name": "Royal Road",
         "site": "https://www.royalroad.com",
         "lang": "en",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "url": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/novel/src/en/royalroad.js",
-        "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://www.royalroad.com"
+        "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Novel/en.royalroad.png"
     }
 ]

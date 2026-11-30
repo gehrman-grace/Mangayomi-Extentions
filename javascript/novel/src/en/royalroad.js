@@ -139,7 +139,7 @@ class RoyalRoad {
   constructor() {
     this.id = 'royalroad';
     this.name = 'Royal Road';
-    this.version = '1.0.0';
+    this.version = '1.1.0';
     this.icon =
       'https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Novel/en.royalroad.png';
     this.site = BASE;

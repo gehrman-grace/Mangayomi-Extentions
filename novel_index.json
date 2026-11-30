@@ -4,7 +4,7 @@
         "name": "Novel Fire",
         "site": "https://novelfire.net",
         "lang": "en",
-        "version": "1.0.1",
+        "version": "1.1.0",
         "url": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/novel/src/en/novelfire.js",
         "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Novel/en.novelfire.png"
     },
@@ -13,7 +13,7 @@
         "name": "Royal Road",
         "site": "https://www.royalroad.com",
         "lang": "en",
-        "version": "1.0.1",
+        "version": "1.1.0",
         "url": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/novel/src/en/royalroad.js",
         "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Novel/en.royalroad.png"
     }

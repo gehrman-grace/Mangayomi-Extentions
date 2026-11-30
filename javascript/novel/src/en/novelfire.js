@@ -15,7 +15,9 @@ const UA =
   'Mozilla/5.0 (Linux; Android 13; SM-A125F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
 const HEADERS = {
   'User-Agent': UA,
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
   'Accept-Language': 'en-US,en;q=0.9',
+  Referer: BASE + '/',
 };
 /** Chapters per chapter-list page; the reader paginates in these steps. */
 const PER_PAGE = 100;
@@ -31,12 +33,22 @@ const text = ($, el) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 const fetchHtml = async url => {
-  const res = await fetchApi(url, { headers: HEADERS });
-  if (!res.ok) {
-    throw new Error(`Novel Fire: HTTP ${res.status} for ${url}`);
+  // The site answers a burst of chapter-list pages with HTTP 429, so a
+  // paginated novel is paced with a short backoff instead of failing.
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetchApi(url, { headers: HEADERS });
+    if (res.status === 429 && attempt < 4) {
+      await sleep(2000 + attempt * 1500);
+      continue;
+    }
+    if (!res.ok) {
+      throw new Error(`Novel Fire: HTTP ${res.status} for ${url}`);
+    }
+    return await res.text();
   }
-  return await res.text();
 };
 
 const STATUS = {
@@ -112,7 +124,7 @@ class NovelFire {
   constructor() {
     this.id = 'novelfire';
     this.name = 'Novel Fire';
-    this.version = '1.0.0';
+    this.version = '1.1.0';
     this.icon = 'https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Novel/en.novelfire.png';
     this.site = BASE;
     this.headers = HEADERS;

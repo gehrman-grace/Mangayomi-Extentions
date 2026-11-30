@@ -28,7 +28,9 @@ javascript/manga/src/en/*.js                manga sources
 javascript/manga/src/all/mangafire.js       Manga Fire (multi-language capable)
 javascript/anime/src/en/*.js                anime sources
 javascript/novel/src/en/*.js                novel sources (LNReader plugin format)
-javascript/icon/*.png                       source icons (the app decodes PNG, not SVG)
+image/Manga/*.png                           manga source icons (PNG, not SVG)
+image/Anime/*.png                           anime source icons (PNG, not SVG)
+image/Novel/*.png                           novel source icons (PNG, not SVG)
 ```
 
 ## Adding the repository

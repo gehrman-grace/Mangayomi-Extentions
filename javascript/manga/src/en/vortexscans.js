@@ -8,7 +8,7 @@ const mangayomiSources = [
     iconUrl: "https://www.google.com/s2/favicons?sz=256&domain=https://vortexscans.org",
     typeSource: "single",
     itemType: 0,
-    version: "1.0.0",
+    version: "1.1.0",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -32,17 +32,50 @@ class DefaultExtension extends MProvider {
     return { Referer: this.siteBase + "/", Accept: "text/html,application/xhtml+xml" };
   }
 
-  async getDoc(path) {
+  async getBody(path) {
     const url = path.indexOf("http") === 0 ? path : this.siteBase + path;
     const res = await new Client().get(url, this.headers);
     if (res.statusCode !== 200) throw new Error(`Vortex Scans ${res.statusCode} for ${url}`);
-    return new Document(res.body);
+    return res.body;
+  }
+
+  async getDoc(path) {
+    return new Document(await this.getBody(path));
   }
 
   absolute(href) {
     if (!href) return "";
     if (href.indexOf("http") === 0) return href;
     return this.siteBase + (href.charAt(0) === "/" ? href : "/" + href);
+  }
+
+  // Covers are stored as multi-megabyte PNGs. The site itself serves them
+  // through the WordPress image proxy, which returns a small resized copy.
+  image(url, width) {
+    const value = String(url || "");
+    const match = /^https?:\/\/storage\.vortexscans\.org\/(.+)$/.exec(value);
+    if (!match) return value.replace(/&amp;/g, "&");
+    return (
+      "https://i0.wp.com/storage.vortexscans.org/" +
+      match[1] +
+      "?w=" + (width || 300) + "&quality=70&strip=all&ssl=1"
+    );
+  }
+
+  // Reads a plain JS value out of the page's serialized data, e.g. featuredImage:"..." .
+  field(body, name) {
+    const match = new RegExp(name + ':"([^"]*)"').exec(body);
+    return match ? match[1] : "";
+  }
+
+  seriesSlug(url) {
+    const clean = String(url || "").split("#")[0].split("?")[0].replace(/\/+$/, "");
+    const last = clean.split("/").pop() || "";
+    try {
+      return decodeURIComponent(last);
+    } catch (e) {
+      return last;
+    }
   }
 
   parseList(doc) {
@@ -63,7 +96,9 @@ class DefaultExtension extends MProvider {
       if (!name) continue;
 
       const img = card.selectFirst("img");
-      const imageUrl = img ? img.attr("src") || img.attr("data-src") || "" : "";
+      const imageUrl = img
+        ? this.image(img.attr("src") || img.attr("data-src") || img.attr("data-fallback-src"), 300)
+        : "";
       list.push({ name: name, imageUrl: imageUrl, link: link });
     }
     return list;
@@ -136,36 +171,54 @@ class DefaultExtension extends MProvider {
     return rows;
   }
 
-  async getDetail(url) {
-    const doc = await this.getDoc(url);
+  parseChapterName(number, title) {
+    const cleanTitle = String(title || "").trim();
+    return "Chapter " + number + (cleanTitle ? " - " + cleanTitle : "");
+  }
 
-    const nameEl = doc.selectFirst("h1[itemprop='name']") || doc.selectFirst("h1");
-    let name = nameEl ? nameEl.text : "";
-    if (!name) {
-      const og = doc.selectFirst("meta[property='og:title']");
-      name = og ? og.attr("content") : "";
+  // The detail page only embeds the newest 26 chapters; the full archive is
+  // served by the site's chapters endpoint, which needs the post id found in
+  // the page's serialized data.
+  async fetchChapters(body, slug) {
+    let postId = "";
+    try {
+      const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const match = new RegExp('\\{id:(\\d+),slug:"' + escaped + '",postTitle:').exec(body);
+      if (match) postId = match[1];
+    } catch (e) {
+      postId = "";
     }
-    // The <h1> carries the format ("Reality Quest Manhwa"); the title does not.
-    name = name.replace(/\s+(manhwa|manga|manhua|comic)$/i, "").trim();
+    if (!postId) return [];
 
-    const cover = doc.selectFirst("img[itemprop='image']");
-    const imageUrl = cover
-      ? cover.attr("src") || cover.attr("data-fallback-src") || ""
-      : "";
+    const res = await new Client().get(
+      `${this.siteBase}/api/chapters?postId=${postId}&skip=0&take=all&order=desc`,
+      this.headers
+    );
+    if (res.statusCode !== 200) return [];
 
-    const rows = this.detailRows(doc);
-    const status = this.statusCode(rows["status"] || "");
-
-    let description = "";
-    const descEl = doc.selectFirst("meta[name='description']");
-    if (descEl) description = String(descEl.attr("content") || "").trim();
-
-    const genre = [];
-    for (const link of doc.select("a[href*='genre']")) {
-      const text = String(link.text || "").trim();
-      if (text && genre.indexOf(text) < 0) genre.push(text);
+    let data = null;
+    try {
+      data = JSON.parse(res.body);
+    } catch (e) {
+      return [];
     }
+    const entries = (data && data.post && data.post.chapters) || [];
+    const chapters = [];
+    const seen = {};
+    for (const entry of entries) {
+      if (!entry || !entry.slug || seen[entry.slug]) continue;
+      seen[entry.slug] = true;
+      const seriesSlug = (entry.mangaPost && entry.mangaPost.slug) || slug;
+      chapters.push({
+        name: this.parseChapterName(entry.number, entry.title),
+        url: `${this.siteBase}/series/${seriesSlug}/${entry.slug}`,
+        dateUpload: this.parseDate(entry.createdAt),
+      });
+    }
+    return chapters;
+  }
 
+  parseChapterRows(doc) {
     const chapters = [];
     const seen = {};
     for (const anchor of doc.select("a[href*='/chapter-']")) {
@@ -199,9 +252,54 @@ class DefaultExtension extends MProvider {
         dateUpload: time ? this.parseDate(time.attr("datetime")) : null,
       });
     }
+    return chapters;
+  }
+
+  async getDetail(url) {
+    const body = await this.getBody(url);
+    const doc = new Document(body);
+    const slug = this.seriesSlug(url);
+
+    const nameEl = doc.selectFirst("h1[itemprop='name']") || doc.selectFirst("h1");
+    let name = nameEl ? nameEl.text : "";
+    if (!name) {
+      const og = doc.selectFirst("meta[property='og:title']");
+      name = og ? og.attr("content") : "";
+    }
+    // The <h1> carries the format ("Reality Quest Manhwa"); the title does not.
+    name = name.replace(/\s+(manhwa|manga|manhua|comic)$/i, "").trim();
+
+    // The cover is rendered client-side, so the serialized featured image is
+    // the only reliable source for it.
+    let imageUrl = this.image(this.field(body, "featuredImage"), 400);
+    if (!imageUrl) {
+      const cover = doc.selectFirst("img[itemprop='image']");
+      imageUrl = cover ? this.image(cover.attr("src") || cover.attr("data-fallback-src"), 400) : "";
+    }
+
+    const rows = this.detailRows(doc);
+    const status = this.statusCode(rows["status"] || "");
+
+    let description = "";
+    const descEl = doc.selectFirst("meta[name='description']");
+    if (descEl) description = String(descEl.attr("content") || "").trim();
+
+    const genre = [];
+    for (const link of doc.select("a[href*='genre']")) {
+      const text = String(link.text || "").trim();
+      if (text && genre.indexOf(text) < 0) genre.push(text);
+    }
+
+    let chapters = [];
+    try {
+      chapters = await this.fetchChapters(body, slug);
+    } catch (e) {
+      chapters = [];
+    }
+    if (!chapters.length) chapters = this.parseChapterRows(doc);
 
     return {
-      name: name.trim(),
+      name: name,
       link: this.absolute(url),
       imageUrl: imageUrl,
       description: description,

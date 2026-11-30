@@ -5,7 +5,7 @@ const mangayomiSources = [
     "baseUrl": "https://atsu.moe",
     "lang": "en",
     "typeSource": "single",
-    "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/icon/en.atsu.png",
+    "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.atsu.png",
     "dateFormat": "",
     "dateFormatLocale": "",
     "isNsfw": false,

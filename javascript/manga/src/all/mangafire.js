@@ -6,10 +6,10 @@ const mangayomiSources = [
     baseUrl: "https://mangafire.to",
     apiUrl: "https://mangafire.to",
     iconUrl:
-      "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/icon/en.mangafire.png",
+      "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangafire.png",
     typeSource: "single",
     itemType: 0,
-    version: "1.0.1",
+    version: "1.0.2",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,

@@ -113,7 +113,7 @@ class NovelFire {
     this.id = 'novelfire';
     this.name = 'Novel Fire';
     this.version = '1.0.0';
-    this.icon = 'https://www.google.com/s2/favicons?sz=256&domain=https://novelfire.net';
+    this.icon = 'https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Novel/en.novelfire.png';
     this.site = BASE;
     this.headers = HEADERS;
     this.imageRequestInit = { headers: { referrer: BASE } };

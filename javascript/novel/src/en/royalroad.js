@@ -141,7 +141,7 @@ class RoyalRoad {
     this.name = 'Royal Road';
     this.version = '1.0.0';
     this.icon =
-      'https://www.google.com/s2/favicons?sz=256&domain=https://www.royalroad.com';
+      'https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Novel/en.royalroad.png';
     this.site = BASE;
     this.headers = HEADERS;
     this.imageRequestInit = {

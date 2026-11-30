@@ -6,10 +6,10 @@ const mangayomiSources = [
     baseUrl: "https://asurascans.com",
     apiUrl: "https://api.asurascans.com",
     iconUrl:
-      "https://raw.githubusercontent.com/m2k3a/mangayomi-extensions/main/javascript/icon/en.asurascans.png",
+      "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/icon/en.asurascans.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.3.0",
+    version: "0.3.1",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,

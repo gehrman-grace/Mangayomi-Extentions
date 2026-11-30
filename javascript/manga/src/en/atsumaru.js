@@ -5,7 +5,7 @@ const mangayomiSources = [
     "baseUrl": "https://atsu.moe",
     "lang": "en",
     "typeSource": "single",
-    "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://atsu.moe",
+    "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/icon/en.atsu.png",
     "dateFormat": "",
     "dateFormatLocale": "",
     "isNsfw": false,

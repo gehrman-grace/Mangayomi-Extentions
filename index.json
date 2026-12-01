@@ -34,7 +34,7 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/manga/src/all/mangafire.js",
     "apiUrl": "https://mangafire.to",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,

@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.asurascans.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.3.2",
+    version: "0.3.3",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -125,35 +125,73 @@ class DefaultExtension extends MProvider {
     );
   }
 
-  selectedValue(filters, index, fallback) {
-    const filter = (filters || [])[index];
-    if (!filter || !filter.values) return fallback;
-    const option = filter.values[filter.state];
-    return option && option.value != null ? option.value : fallback;
-  }
-
   async search(query, page, filters) {
-    const offset = (page - 1) * 20;
-    let url = `/api/series?offset=${offset}&limit=20`;
-    url += `&sort=${this.selectedValue(filters, 0, "rating")}`;
-    url += `&order=${this.selectedValue(filters, 1, "desc")}`;
+    const list = filters || [];
+    const byName = (name) => list.find((f) => f && f.name === name);
+    const value = (name, fallback) => {
+      const filter = byName(name);
+      if (!filter || !filter.values) return fallback;
+      const option = filter.values[filter.state];
+      return option && option.value != null ? option.value : fallback;
+    };
 
-    if (query) url += `&search=${encodeURIComponent(query)}`;
-    const status = this.selectedValue(filters, 2, "");
-    if (status) url += `&status=${status}`;
-    const type = this.selectedValue(filters, 3, "");
-    if (type) url += `&type=${type}`;
+    const status = value("Status", "");
+    const type = value("Type", "");
+    const genreFilter = byName("Genres");
+    const genres =
+      genreFilter && Array.isArray(genreFilter.state)
+        ? genreFilter.state.filter((box) => box.state).map((box) => box.value)
+        : [];
 
-    const genreFilter = (filters || [])[4];
-    if (genreFilter && Array.isArray(genreFilter.state)) {
-      const picked = genreFilter.state
-        .filter((box) => box.state)
-        .map((box) => box.value)
-        .join(",");
-      if (picked) url += `&genres=${encodeURIComponent(picked)}`;
+    const timeframe = value("Time frame", "");
+    if (timeframe) {
+      return this.rankedPage(page, timeframe, {
+        query: query,
+        status: status,
+        type: type,
+        genres: genres,
+      });
     }
 
+    const offset = (page - 1) * 20;
+    let url = `/api/series?offset=${offset}&limit=20`;
+    url += `&sort=${value("Sort By", "rating")}`;
+    url += `&order=${value("Sort Order", "desc")}`;
+    if (query) url += `&search=${encodeURIComponent(query)}`;
+    if (status) url += `&status=${status}`;
+    if (type) url += `&type=${type}`;
+    if (genres.length) url += `&genres=${encodeURIComponent(genres.join(","))}`;
+
     return this.parseList(await this.apiGet(url));
+  }
+
+  // The site's Daily/Weekly/Monthly rankings come from /api/trending/{window},
+  // which takes no filters and no paging, so its top 100 is fetched once and
+  // narrowed and paged here.
+  async rankedPage(page, timeframe, picked) {
+    const period = { daily: "day", weekly: "week", monthly: "month" }[timeframe] || "week";
+    const json = await this.apiGet(`/api/trending/${period}?limit=100`);
+    const needle = String(picked.query || "").toLowerCase();
+    const rows = (json.data || []).filter((item) => {
+      if (needle && String(item.title || "").toLowerCase().indexOf(needle) < 0) return false;
+      if (picked.status && String(item.status || "").toLowerCase() !== picked.status) return false;
+      if (picked.type && String(item.type || "").toLowerCase() !== picked.type) return false;
+      if (picked.genres.length) {
+        const names = (item.genres || []).map((g) => String((g && g.slug) || g).toLowerCase());
+        if (!picked.genres.every((genre) => names.indexOf(genre) >= 0)) return false;
+      }
+      return true;
+    });
+
+    const start = (page - 1) * 20;
+    return {
+      list: rows.slice(start, start + 20).map((item) => ({
+        name: item.title || "",
+        imageUrl: item.cover_url || item.cover || "",
+        link: this.siteBase + (item.public_url || `/comics/${item.slug}`),
+      })),
+      hasNextPage: start + 20 < rows.length,
+    };
   }
 
   async getDetail(url) {
@@ -232,6 +270,17 @@ class DefaultExtension extends MProvider {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
     const box = (name, value) => ({ type_name: "CheckBox", name: name, value: value });
     return [
+      {
+        type_name: "SelectFilter",
+        name: "Time frame",
+        state: 0,
+        values: [
+          option("All time", ""),
+          option("Daily", "daily"),
+          option("Weekly", "weekly"),
+          option("Monthly", "monthly"),
+        ],
+      },
       {
         type_name: "SelectFilter",
         name: "Sort By",

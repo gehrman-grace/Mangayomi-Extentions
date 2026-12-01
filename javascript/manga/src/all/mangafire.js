@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangafire.png",
     typeSource: "single",
     itemType: 0,
-    version: "1.0.2",
+    version: "1.0.3",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -19,7 +19,7 @@ const mangayomiSources = [
     appMinVerReq: "0.5.0",
     additionalParams: "",
     sourceCodeLanguage: 1,
-    notes: "Uses MangaFire's JSON API. If the site shows a captcha, open the source in the app's WebView once.",
+    notes: "",
     pkgPath: "manga/src/all/mangafire.js",
   },
 ];

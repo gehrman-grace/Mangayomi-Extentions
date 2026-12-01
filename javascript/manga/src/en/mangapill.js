@@ -8,7 +8,7 @@ const mangayomiSources = [
     iconUrl: "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangapill.png",
     typeSource: "single",
     itemType: 0,
-    version: "2.0.4",
+    version: "2.0.5",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -91,8 +91,11 @@ class DefaultExtension extends MProvider {
     return { list: list, hasNextPage: paginated === true && list.length >= 20 };
   }
 
+  // Tapping the source opens the site's Action + Manga search listing. The
+  // user asked for this exact page instead of the unfiltered "new" feed, and
+  // /search is the only listing that paginates.
   async getPopular(page) {
-    return this.listing(`/mangas/new?page=${page}`, false);
+    return this.listing(`/search?q=&type=manga&status=&genre=Action&page=${page}`, true);
   }
 
   async getLatestUpdates(page) {

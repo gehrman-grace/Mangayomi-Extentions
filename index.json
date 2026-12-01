@@ -78,7 +78,7 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/manga/src/en/mangapill.js",
     "apiUrl": "",
-    "version": "2.0.4",
+    "version": "2.0.5",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,

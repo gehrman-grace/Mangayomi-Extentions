@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "",
     "apiUrl": "",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
@@ -167,10 +167,18 @@ class DefaultExtension extends MProvider {
     };
   }
 
+  // Opening the source shows the site's explore default:
+  // https://atsu.moe/explore?timeframe=daily&genres=39.37&excludeGenres=46.180.4.10&types=Manhwa
   async getPopular(page) {
     var limit = 40;
     var offset = Math.max(parseInt(page) - 1, 0) * limit;
-    var slug = `/api/home2/popular?offset=${offset}&limit=${limit}&types=Manga,Manwha,Manhua,OEL&mediums=Comic${this.getAdultParam()}`;
+    var slug =
+      `/api/home2/popular?offset=${offset}&limit=${limit}` +
+      `&types=Manhwa&mediums=Comic` +
+      `&includedTags=39,37` +
+      `&excludedTags=46,180,4,10` +
+      `&timeframe=daily` +
+      this.getAdultParam();
     return await this.browse(slug);
   }
 
@@ -293,9 +301,13 @@ class DefaultExtension extends MProvider {
     var offset = (Math.max(parseInt(page), 1) - 1) * limit;
     var types = this.selectedGroupValues(this.filterByName(filters, "Manga Type"));
     var typeParam = types.length > 0 ? types.join(",") : "Manga,Manwha,Manhua,OEL";
+    var includedTags = this.selectedGroupValues(this.filterByName(filters, "Genres")).concat(
+      this.selectedGroupValues(this.filterByName(filters, "Tags"))
+    );
     var slug =
       `/api/home2/popular?offset=${offset}&limit=${limit}` +
       `&types=${encodeURIComponent(typeParam)}&mediums=Comic` +
+      (includedTags.length > 0 ? `&includedTags=${encodeURIComponent(includedTags.join(","))}` : "") +
       this.getAdultParam() +
       `&timeframe=${encodeURIComponent(timeframe)}`;
 
@@ -310,8 +322,6 @@ class DefaultExtension extends MProvider {
 
     var narrowed =
       (query != null && query.trim() != "") ||
-      this.selectedGroupValues(this.filterByName(filters, "Genres")).length > 0 ||
-      this.selectedGroupValues(this.filterByName(filters, "Tags")).length > 0 ||
       this.selectedGroupValues(this.filterByName(filters, "Publishing Status")).length > 0 ||
       this.selectedValue(this.filterByName(filters, "Release Year"), "") != "" ||
       this.selectedValue(this.filterByName(filters, "Minimum Chapters"), "") != "" ||

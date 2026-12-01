@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.asurascans.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.3.4",
+    version: "0.3.5",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -149,32 +149,16 @@ class DefaultExtension extends MProvider {
         ? genreFilter.state.filter((box) => box.state).map((box) => box.value)
         : [];
     const minChapters = parseInt(text("Minimum Chapters"), 10);
-    const creator = text("Creator");
 
-    const urlFor = (creatorField) => {
-      const offset = (page - 1) * 20;
-      const params = [
-        `offset=${offset}`,
-        "limit=20",
-        `sort=${sort}`,
-        `order=${direction || "desc"}`,
-      ];
-      if (query) params.push(`search=${encodeURIComponent(query)}`);
-      if (status) params.push(`status=${status}`);
-      if (type) params.push(`type=${type}`);
-      if (genres.length) params.push(`genres=${encodeURIComponent(genres.join(","))}`);
-      if (minChapters > 0) params.push(`min_chapters=${minChapters}`);
-      if (creator) params.push(`${creatorField}=${encodeURIComponent(creator)}`);
-      return `/api/series?${params.join("&")}`;
-    };
+    const offset = (page - 1) * 20;
+    const params = [`offset=${offset}`, "limit=20", `sort=${sort}`, `order=${direction || "desc"}`];
+    if (query) params.push(`search=${encodeURIComponent(query)}`);
+    if (status) params.push(`status=${status}`);
+    if (type) params.push(`type=${type}`);
+    if (genres.length) params.push(`genres=${encodeURIComponent(genres.join(","))}`);
+    if (minChapters > 0) params.push(`min_chapters=${minChapters}`);
 
-    if (!creator) return this.parseList(await this.apiGet(urlFor("author")));
-
-    // The site's Creator box covers both credits; the name is looked up as an
-    // author first, then as an artist.
-    const authored = await this.apiGet(urlFor("author"));
-    if (((authored.meta || {}).total || 0) > 0) return this.parseList(authored);
-    return this.parseList(await this.apiGet(urlFor("artist")));
+    return this.parseList(await this.apiGet(`/api/series?${params.join("&")}`));
   }
 
   async getDetail(url) {
@@ -249,8 +233,8 @@ class DefaultExtension extends MProvider {
       .map((pageUrl) => ({ url: pageUrl, headers: headers }));
   }
 
-  // Mirrors https://asurascans.com/browse/comics: Sort, Status, Type,
-  // Genres, Creator, Minimum Chapters.
+  // Mirrors https://asurascans.com/browse/comics minus the account-only
+  // controls: Sort, Status, Type, Genres, Minimum Chapters.
   getFilterList() {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
     const box = (name, value) => ({ type_name: "CheckBox", name: name, value: value, state: false });
@@ -332,11 +316,6 @@ class DefaultExtension extends MProvider {
           ["Violence", "violence"],
           ["Wuxia", "wuxia"],
         ].map((g) => box(g[0], g[1])),
-      },
-      {
-        type_name: "TextFilter",
-        name: "Creator",
-        state: "",
       },
       {
         type_name: "TextFilter",

@@ -12,7 +12,7 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/manga/src/en/asurascans.js",
     "apiUrl": "https://api.asurascans.com",
-    "version": "0.3.4",
+    "version": "0.3.5",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,

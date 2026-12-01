@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "",
     "apiUrl": "",
-    "version": "1.0.2",
+    "version": "1.0.5",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
@@ -67,9 +67,18 @@ class DefaultExtension extends MProvider {
     var pref = this.getPreference("atsumaru_show_adult");
     if (pref === true || pref == "true") return true;
 
-    var filter = filters && filters[7];
+    var filter = this.filterByName(filters, "Adult Content");
     if (!filter || !filter.values) return false;
-    return filter.values[filter.state].value == "true";
+    var chosen = filter.values[filter.state];
+    return chosen ? chosen.value == "true" : false;
+  }
+
+  filterByName(filters, name) {
+    var list = filters || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].name == name) return list[i];
+    }
+    return null;
   }
 
   async requestJson(slug) {
@@ -203,37 +212,37 @@ class DefaultExtension extends MProvider {
     filterBy.push(`${field}:=[${values.map((value) => `\`${value}\``).join(",")}]`);
   }
 
-  async search(query, page, filters) {
-    filters = filters && filters.length > 0 ? filters : this.getFilterList();
-
+  // The filters every search carries, read by name so the list can grow.
+  buildSearchParams(query, filters, extraFilter) {
     var filterBy = ["hidden:!=true"];
-    var sortBy = this.selectedValue(filters[0], "views:desc");
 
-    this.addExactFilter(filterBy, "genreIds", this.selectedGroupValues(filters[1]));
-    this.addExactFilter(filterBy, "tagIds", this.selectedGroupValues(filters[2]));
-    this.addListFilter(filterBy, "type", this.selectedGroupValues(filters[3]));
-    this.addListFilter(filterBy, "status", this.selectedGroupValues(filters[4]));
+    this.addExactFilter(filterBy, "genreIds", this.selectedGroupValues(this.filterByName(filters, "Genres")));
+    this.addExactFilter(filterBy, "tagIds", this.selectedGroupValues(this.filterByName(filters, "Tags")));
+    this.addListFilter(filterBy, "type", this.selectedGroupValues(this.filterByName(filters, "Manga Type")));
+    this.addListFilter(filterBy, "status", this.selectedGroupValues(this.filterByName(filters, "Publishing Status")));
 
-    var year = this.selectedValue(filters[5], "");
+    var year = this.selectedValue(this.filterByName(filters, "Release Year"), "");
     if (year != "") filterBy.push(`releaseYear:=[${year}]`);
 
-    var minChapters = this.selectedValue(filters[6], "");
+    var minChapters = this.selectedValue(this.filterByName(filters, "Minimum Chapters"), "");
     if (minChapters != "") filterBy.push(`chapterCount:>=${minChapters}`);
 
     if (!this.isAdultEnabled(filters)) {
       filterBy.push("isAdult:=false");
     }
 
-    var officialTranslation = this.selectedValue(filters[8], "false");
+    var officialTranslation = this.selectedValue(this.filterByName(filters, "Official Translation"), "false");
     if (officialTranslation == "true") {
       filterBy.push("officialTranslation:=true");
     }
+
+    if (extraFilter) filterBy.push(extraFilter);
 
     var params = [];
     var hasQuery = query != null && query.trim() != "";
     this.addQueryParam(params, "q", hasQuery ? query : "*");
     this.addQueryParam(params, "filter_by", filterBy.join(" && "));
-    this.addQueryParam(params, "sort_by", sortBy);
+    this.addQueryParam(params, "sort_by", this.selectedValue(this.filterByName(filters, "Sort By"), "views:desc"));
 
     if (hasQuery) {
       this.addQueryParam(params, "query_by", "title,englishTitle,otherNames,authors");
@@ -241,6 +250,18 @@ class DefaultExtension extends MProvider {
       this.addQueryParam(params, "num_typos", "4,3,2,1");
     }
 
+    return params;
+  }
+
+  async search(query, page, filters) {
+    filters = filters && filters.length > 0 ? filters : this.getFilterList();
+
+    var timeframe = this.selectedValue(this.filterByName(filters, "Time frame"), "");
+    if (timeframe) {
+      return await this.trendingSearch(query, page, filters, timeframe);
+    }
+
+    var params = this.buildSearchParams(query, filters, null);
     this.addQueryParam(params, "page", `${page}`);
     this.addQueryParam(params, "per_page", "40");
 
@@ -260,6 +281,59 @@ class DefaultExtension extends MProvider {
     return {
       list: items.map((item) => this.toManga(item)),
       hasNextPage: items.length > 0,
+    };
+  }
+
+  // The site's Daily/Weekly/Monthly ranking comes from its popular feed, which
+  // pages but takes no filters. The page's ids are narrowed through the search
+  // index, so the selected genres, tags, status and the rest still apply while
+  // the ranking keeps its own order.
+  async trendingSearch(query, page, filters, timeframe) {
+    var limit = 40;
+    var offset = (Math.max(parseInt(page), 1) - 1) * limit;
+    var types = this.selectedGroupValues(this.filterByName(filters, "Manga Type"));
+    var typeParam = types.length > 0 ? types.join(",") : "Manga,Manwha,Manhua,OEL";
+    var slug =
+      `/api/home2/popular?offset=${offset}&limit=${limit}` +
+      `&types=${encodeURIComponent(typeParam)}&mediums=Comic` +
+      this.getAdultParam() +
+      `&timeframe=${encodeURIComponent(timeframe)}`;
+
+    var body = await this.requestJson(slug);
+    var items = body.items || [];
+    var ranked = items.map((item) => ({
+      id: item.id,
+      name: item.title || item.englishTitle || "",
+      link: `${this.getBaseUrl()}/manga/${item.id}`,
+      imageUrl: this.toCoverUrl(item),
+    }));
+
+    var narrowed =
+      (query != null && query.trim() != "") ||
+      this.selectedGroupValues(this.filterByName(filters, "Genres")).length > 0 ||
+      this.selectedGroupValues(this.filterByName(filters, "Tags")).length > 0 ||
+      this.selectedGroupValues(this.filterByName(filters, "Publishing Status")).length > 0 ||
+      this.selectedValue(this.filterByName(filters, "Release Year"), "") != "" ||
+      this.selectedValue(this.filterByName(filters, "Minimum Chapters"), "") != "" ||
+      this.selectedValue(this.filterByName(filters, "Official Translation"), "false") == "true";
+
+    if (narrowed && ranked.length > 0) {
+      var ids = ranked.map((item) => "`" + item.id + "`").join(",");
+      var params = this.buildSearchParams(query, filters, `id:[${ids}]`);
+      this.addQueryParam(params, "per_page", "40");
+      var found = await this.requestJson(
+        `/collections/manga/documents/search?${params.join("&")}`
+      );
+      var keep = {};
+      (found.hits || []).forEach((hit) => {
+        keep[hit.document.id] = true;
+      });
+      ranked = ranked.filter((item) => keep[item.id]);
+    }
+
+    return {
+      list: ranked.map((item) => ({ name: item.name, link: item.link, imageUrl: item.imageUrl })),
+      hasNextPage: items.length >= limit,
     };
   }
 
@@ -425,6 +499,17 @@ class DefaultExtension extends MProvider {
 
   getFilterList() {
     return [
+      {
+        type_name: "SelectFilter",
+        name: "Time frame",
+        state: 0,
+        values: [
+          this.option("All time", ""),
+          this.option("Daily", "daily"),
+          this.option("Weekly", "weekly"),
+          this.option("Monthly", "monthly"),
+        ],
+      },
       {
         type_name: "SelectFilter",
         name: "Sort By",

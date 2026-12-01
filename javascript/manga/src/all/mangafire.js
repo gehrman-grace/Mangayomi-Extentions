@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangafire.png",
     typeSource: "single",
     itemType: 0,
-    version: "1.0.5",
+    version: "1.0.6",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -265,14 +265,41 @@ class DefaultExtension extends MProvider {
 
   async search(query, page, filters) {
     const params = [];
-    if (query) params.push(["keyword", query]);
+    const selected = filters || [];
+    const byName = (name) => selected.find((f) => f && f.name === name);
+    const readNumber = (value) => {
+      const n = parseInt(String(value || "").trim(), 10);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    };
+    const groupNumber = (group, name) => {
+      if (!group || !Array.isArray(group.state)) return null;
+      const entry = group.state.find((e) => e && e.name === name);
+      return entry ? readNumber(entry.state) : null;
+    };
 
-    const safe = filters || [];
-    const typeFilter = safe[0];
-    if (typeFilter && Array.isArray(typeFilter.state)) {
-      for (const box of typeFilter.state) if (box.state) params.push(["types[]", box.value]);
+    // `authors[]` only takes author ids; a typed name falls back to the
+    // site's keyword search.
+    const authorEntry = byName("Author");
+    const author = String((authorEntry && authorEntry.state) || "").trim();
+    let keyword = query || "";
+    if (author) {
+      if (/^\d+$/.test(author)) params.push(["authors[]", author]);
+      else if (!keyword) keyword = author;
     }
-    const genreFilter = safe[1];
+    if (keyword) params.push(["keyword", keyword]);
+
+    const typeFilter = byName("Type");
+    if (typeFilter && Array.isArray(typeFilter.state)) {
+      for (const entry of typeFilter.state) if (entry.state) params.push(["types[]", entry.value]);
+    }
+
+    const ratingFilter = byName("Content rating");
+    if (ratingFilter && Array.isArray(ratingFilter.values)) {
+      const chosen = ratingFilter.values[ratingFilter.state];
+      if (chosen && chosen.value) params.push(["content_rating", chosen.value]);
+    }
+
+    const genreFilter = byName("Genre");
     if (genreFilter && Array.isArray(genreFilter.state)) {
       for (const entry of genreFilter.state) {
         if (!entry || !entry.value) continue;
@@ -280,18 +307,35 @@ class DefaultExtension extends MProvider {
         else if (entry.state === 2) params.push(["genres_ex[]", entry.value]);
       }
     }
-    const statusFilter = safe[2];
+
+    const statusFilter = byName("Status");
     if (statusFilter && Array.isArray(statusFilter.state)) {
-      for (const box of statusFilter.state) if (box.state) params.push(["statuses[]", box.value]);
+      for (const entry of statusFilter.state) if (entry.state) params.push(["statuses[]", entry.value]);
     }
-    if (safe[3] && safe[3].values) {
-      const len = safe[3].values[safe[3].state];
-      // The API rejects min_chap=0 ("must be at least 1"), so "Any" is omitted.
-      if (len && len.value && parseInt(len.value, 10) >= 1) params.push(["min_chap", len.value]);
+
+    const yearFilter = byName("Release year");
+    const yearFrom = groupNumber(yearFilter, "From");
+    const yearTo = groupNumber(yearFilter, "To");
+    if (yearFrom) params.push(["year_from", String(yearFrom)]);
+    if (yearTo) params.push(["year_to", String(yearTo)]);
+
+    const chapterFilter = byName("Chapters");
+    const chapterMin = groupNumber(chapterFilter, "Min chapters");
+    const chapterMax = groupNumber(chapterFilter, "Max chapters");
+    // The chapters filter is a count; max only applies above a minimum.
+    if (chapterMin) params.push(["min_chap", String(chapterMin)]);
+    if (chapterMax) {
+      if (!chapterMin) params.push(["min_chap", "1"]);
+      params.push(["max_chap", String(chapterMax)]);
     }
-    if (safe[4] && safe[4].values) {
-      const sort = safe[4].values[safe[4].state];
-      if (sort && sort.value) params.push(["order[" + sort.value + "]", sort.value === "title" ? "asc" : "desc"]);
+
+    const sortFilter = byName("Sort");
+    if (sortFilter && Array.isArray(sortFilter.values)) {
+      const sort = sortFilter.values[sortFilter.state];
+      if (sort && sort.value) {
+        const [key, direction] = String(sort.value).split(":");
+        params.push(["order[" + key + "]", direction]);
+      }
     }
 
     return this.listPage(this.langParam(params.concat([["page", String(page)], ["limit", "30"]])));
@@ -381,9 +425,9 @@ class DefaultExtension extends MProvider {
   getFilterList() {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
     const box = (name, value) => ({ type_name: "CheckBox", name: name, value: value, state: false });
+    const input = (name) => ({ type_name: "TextFilter", name: name, state: "" });
     // Ignore / only these / all but these. MangaFire filters every id through
-    // genres_in[] and genres_ex[], themes, formats and demographics included,
-    // so the sections only change how the filter reads.
+    // genres_in[] and genres_ex[]; the sections are the site's own.
     const tri = (rows) =>
       rows.map((row) => ({
         type_name: "TriState",
@@ -402,11 +446,22 @@ class DefaultExtension extends MProvider {
         name: "Type",
         state: [
           ["Manga", "manga"],
-          ["One-Shot", "one_shot"],
-          ["Doujinshi", "doujinshi"],
           ["Manhwa", "manhwa"],
           ["Manhua", "manhua"],
+          ["Other", "other"],
         ].map((row) => box(row[0], row[1])),
+      },
+      {
+        type_name: "SelectFilter",
+        name: "Content rating",
+        state: 0,
+        values: [
+          ["Any", ""],
+          ["Safe", "safe"],
+          ["Suggestive", "suggestive"],
+          ["Erotica", "erotica"],
+          ["Pornographic", "pornographic"],
+        ].map((row) => option(row[0], row[1])),
       },
       // Opens as one list, with the site's own sections: Genres, Themes,
       // Formats and Demographic.
@@ -520,30 +575,33 @@ class DefaultExtension extends MProvider {
           ["Not Yet Released", "not_yet_released"],
         ].map((row) => box(row[0], row[1])),
       },
+      input("Author"),
       {
-        type_name: "SelectFilter",
-        name: "Minimum Chapters",
-        state: 0,
-        values: [
-          ["Any", ""],
-          ["1+", "1"],
-          ["5+", "5"],
-          ["10+", "10"],
-          ["20+", "20"],
-          ["50+", "50"],
-          ["100+", "100"],
-        ].map((row) => option(row[0], row[1])),
+        type_name: "GroupFilter",
+        name: "Release year",
+        state: [input("From"), input("To")],
+      },
+      {
+        type_name: "GroupFilter",
+        name: "Chapters",
+        state: [input("Min chapters"), input("Max chapters")],
       },
       {
         type_name: "SelectFilter",
         name: "Sort",
-        state: 2,
+        state: 0,
         values: [
-          ["Added", "created_at"],
-          ["Updated", "chapter_updated_at"],
-          ["Trending", "views_7d"],
-          ["Most Relevance", "relevance"],
-          ["Name", "title"],
+          ["Best match", "relevance:desc"],
+          ["Recently updated", "chapter_updated_at:desc"],
+          ["Recently added", "created_at:desc"],
+          ["Title (A-Z)", "title:asc"],
+          ["Year (newest)", "year:desc"],
+          ["Highest rated", "score:desc"],
+          ["Trending", "trending:desc"],
+          ["Most viewed - 7 days", "views_7d:desc"],
+          ["Most viewed - 30 days", "views_30d:desc"],
+          ["Most viewed - all time", "views_total:desc"],
+          ["Most followed", "follows_total:desc"],
         ].map((row) => option(row[0], row[1])),
       },
     ];

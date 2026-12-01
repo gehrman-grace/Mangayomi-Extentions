@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangafire.png",
     typeSource: "single",
     itemType: 0,
-    version: "1.0.3",
+    version: "1.0.4",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -232,9 +232,20 @@ class DefaultExtension extends MProvider {
     return [["languages[]", this.lang]].concat(extra || []);
   }
 
+  // Tapping the source opens the site's browse listing the user asked for:
+  // manhwa only, Action (1) + Adventure (78) included, and 4/7/9/268930
+  // excluded. The site's `content_rating=none` means no rating filter, which
+  // is the API default, so it is not sent.
   async getPopular(page) {
     return this.listPage(
       this.langParam([
+        ["types[]", "manhwa"],
+        ["genres_in[]", "1"],
+        ["genres_in[]", "78"],
+        ["genres_ex[]", "4"],
+        ["genres_ex[]", "7"],
+        ["genres_ex[]", "9"],
+        ["genres_ex[]", "268930"],
         ["order[views_7d]", "desc"],
         ["page", String(page)],
         ["limit", "30"],
@@ -259,18 +270,18 @@ class DefaultExtension extends MProvider {
     const safe = filters || [];
     const typeFilter = safe[0];
     if (typeFilter && Array.isArray(typeFilter.state)) {
-      for (const box of typeFilter.state) if (box.state) params.push(["type[]", box.value]);
+      for (const box of typeFilter.state) if (box.state) params.push(["types[]", box.value]);
     }
     const genreFilter = safe[1];
     if (genreFilter && Array.isArray(genreFilter.state)) {
       for (const box of genreFilter.state) {
-        if (box.state === 1) params.push(["genre[]", box.value]);
-        else if (box.state === 2) params.push(["genre[]", "-" + box.value]);
+        if (box.state === 1) params.push(["genres_in[]", box.value]);
+        else if (box.state === 2) params.push(["genres_ex[]", box.value]);
       }
     }
     const statusFilter = safe[2];
     if (statusFilter && Array.isArray(statusFilter.state)) {
-      for (const box of statusFilter.state) if (box.state) params.push(["status[]", box.value]);
+      for (const box of statusFilter.state) if (box.state) params.push(["statuses[]", box.value]);
     }
     if (safe[3] && safe[3].values) {
       const len = safe[3].values[safe[3].state];

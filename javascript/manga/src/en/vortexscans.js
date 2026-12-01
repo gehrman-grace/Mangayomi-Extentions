@@ -8,7 +8,7 @@ const mangayomiSources = [
     iconUrl: "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.vortexscans.png",
     typeSource: "single",
     itemType: 0,
-    version: "1.2.0",
+    version: "1.2.1",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -174,11 +174,6 @@ class DefaultExtension extends MProvider {
     const types = selected("Type");
     if (types.length) params.push("seriesType=" + encodeURIComponent(types.join(",")));
 
-    const studio = text("Studio");
-    if (studio) params.push("studio=" + encodeURIComponent(studio));
-    const tags = text("Tags");
-    if (tags) params.push("tags=" + encodeURIComponent(tags));
-
     const year = (value) => {
       const n = parseInt(String(value || "").trim(), 10);
       return Number.isFinite(n) && n >= 1900 && n <= 2100 ? n : null;
@@ -198,12 +193,6 @@ class DefaultExtension extends MProvider {
     const maxChapters = number(groupText("Chapter Count", "Max Chapters"));
     if (minChapters) params.push("minChapters=" + minChapters);
     if (maxChapters) params.push("maxChapters=" + maxChapters);
-
-    const date = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || "").trim()) ? String(value).trim() : "");
-    const createdAfter = date(groupText("Release Date", "Created After"));
-    const createdBefore = date(groupText("Release Date", "Created Before"));
-    if (createdAfter) params.push("createdAfter=" + createdAfter);
-    if (createdBefore) params.push("createdBefore=" + createdBefore);
 
     const sortFilter = byName("Sort");
     if (sortFilter && sortFilter.values) {
@@ -420,8 +409,8 @@ class DefaultExtension extends MProvider {
   }
 
   // Mirrors https://vortexscans.org/series: Sort, Genres (include/exclude),
-  // Status, Availability, Type, Studio, Tags, Release year, Original
-  // language, Content rating, Chapter Count and Release Date.
+  // Status, Availability, Type, Release year, Original language, Content
+  // rating and Chapter Count.
   getFilterList() {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
     const box = (name, value) => ({ type_name: "CheckBox", name: name, value: value, state: false });
@@ -605,8 +594,6 @@ class DefaultExtension extends MProvider {
         ["Russian", "russian"],
         ["Novel", "novel"],
       ]),
-      input("Studio"),
-      input("Tags"),
       {
         type_name: "GroupFilter",
         name: "Release year",
@@ -623,11 +610,6 @@ class DefaultExtension extends MProvider {
         type_name: "GroupFilter",
         name: "Chapter Count",
         state: [input("Min Chapters"), input("Max Chapters")],
-      },
-      {
-        type_name: "GroupFilter",
-        name: "Release Date",
-        state: [input("Created After"), input("Created Before")],
       },
     ];
   }

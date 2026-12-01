@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.asurascans.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.3.3",
+    version: "0.3.4",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -92,6 +92,7 @@ class DefaultExtension extends MProvider {
       case "seasonal":
         return 2;
       case "dropped":
+      case "axed":
         return 3;
       default:
         return 5;
@@ -134,7 +135,12 @@ class DefaultExtension extends MProvider {
       const option = filter.values[filter.state];
       return option && option.value != null ? option.value : fallback;
     };
+    const text = (name) => {
+      const filter = byName(name);
+      return filter && filter.state != null ? String(filter.state).trim() : "";
+    };
 
+    const [sort, direction] = value("Sort By", "latest:desc").split(":");
     const status = value("Status", "");
     const type = value("Type", "");
     const genreFilter = byName("Genres");
@@ -142,56 +148,33 @@ class DefaultExtension extends MProvider {
       genreFilter && Array.isArray(genreFilter.state)
         ? genreFilter.state.filter((box) => box.state).map((box) => box.value)
         : [];
+    const minChapters = parseInt(text("Minimum Chapters"), 10);
+    const creator = text("Creator");
 
-    const timeframe = value("Time frame", "");
-    if (timeframe) {
-      return this.rankedPage(page, timeframe, {
-        query: query,
-        status: status,
-        type: type,
-        genres: genres,
-      });
-    }
-
-    const offset = (page - 1) * 20;
-    let url = `/api/series?offset=${offset}&limit=20`;
-    url += `&sort=${value("Sort By", "rating")}`;
-    url += `&order=${value("Sort Order", "desc")}`;
-    if (query) url += `&search=${encodeURIComponent(query)}`;
-    if (status) url += `&status=${status}`;
-    if (type) url += `&type=${type}`;
-    if (genres.length) url += `&genres=${encodeURIComponent(genres.join(","))}`;
-
-    return this.parseList(await this.apiGet(url));
-  }
-
-  // The site's Daily/Weekly/Monthly rankings come from /api/trending/{window},
-  // which takes no filters and no paging, so its top 100 is fetched once and
-  // narrowed and paged here.
-  async rankedPage(page, timeframe, picked) {
-    const period = { daily: "day", weekly: "week", monthly: "month" }[timeframe] || "week";
-    const json = await this.apiGet(`/api/trending/${period}?limit=100`);
-    const needle = String(picked.query || "").toLowerCase();
-    const rows = (json.data || []).filter((item) => {
-      if (needle && String(item.title || "").toLowerCase().indexOf(needle) < 0) return false;
-      if (picked.status && String(item.status || "").toLowerCase() !== picked.status) return false;
-      if (picked.type && String(item.type || "").toLowerCase() !== picked.type) return false;
-      if (picked.genres.length) {
-        const names = (item.genres || []).map((g) => String((g && g.slug) || g).toLowerCase());
-        if (!picked.genres.every((genre) => names.indexOf(genre) >= 0)) return false;
-      }
-      return true;
-    });
-
-    const start = (page - 1) * 20;
-    return {
-      list: rows.slice(start, start + 20).map((item) => ({
-        name: item.title || "",
-        imageUrl: item.cover_url || item.cover || "",
-        link: this.siteBase + (item.public_url || `/comics/${item.slug}`),
-      })),
-      hasNextPage: start + 20 < rows.length,
+    const urlFor = (creatorField) => {
+      const offset = (page - 1) * 20;
+      const params = [
+        `offset=${offset}`,
+        "limit=20",
+        `sort=${sort}`,
+        `order=${direction || "desc"}`,
+      ];
+      if (query) params.push(`search=${encodeURIComponent(query)}`);
+      if (status) params.push(`status=${status}`);
+      if (type) params.push(`type=${type}`);
+      if (genres.length) params.push(`genres=${encodeURIComponent(genres.join(","))}`);
+      if (minChapters > 0) params.push(`min_chapters=${minChapters}`);
+      if (creator) params.push(`${creatorField}=${encodeURIComponent(creator)}`);
+      return `/api/series?${params.join("&")}`;
     };
+
+    if (!creator) return this.parseList(await this.apiGet(urlFor("author")));
+
+    // The site's Creator box covers both credits; the name is looked up as an
+    // author first, then as an artist.
+    const authored = await this.apiGet(urlFor("author"));
+    if (((authored.meta || {}).total || 0) > 0) return this.parseList(authored);
+    return this.parseList(await this.apiGet(urlFor("artist")));
   }
 
   async getDetail(url) {
@@ -266,32 +249,23 @@ class DefaultExtension extends MProvider {
       .map((pageUrl) => ({ url: pageUrl, headers: headers }));
   }
 
+  // Mirrors https://asurascans.com/browse/comics: Sort, Status, Type,
+  // Genres, Creator, Minimum Chapters.
   getFilterList() {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
-    const box = (name, value) => ({ type_name: "CheckBox", name: name, value: value });
+    const box = (name, value) => ({ type_name: "CheckBox", name: name, value: value, state: false });
     return [
-      {
-        type_name: "SelectFilter",
-        name: "Time frame",
-        state: 0,
-        values: [
-          option("All time", ""),
-          option("Daily", "daily"),
-          option("Weekly", "weekly"),
-          option("Monthly", "monthly"),
-        ],
-      },
       {
         type_name: "SelectFilter",
         name: "Sort By",
         state: 0,
-        values: [option("Rating", "rating"), option("Latest Update", "latest")],
-      },
-      {
-        type_name: "SelectFilter",
-        name: "Sort Order",
-        state: 1,
-        values: [option("Ascending", "asc"), option("Descending", "desc")],
+        values: [
+          option("Latest Update", "latest:desc"),
+          option("Popular", "popular:desc"),
+          option("Rating", "rating:desc"),
+          option("A-Z", "title:asc"),
+          option("Newest", "newest:desc"),
+        ],
       },
       {
         type_name: "SelectFilter",
@@ -302,15 +276,20 @@ class DefaultExtension extends MProvider {
           option("Ongoing", "ongoing"),
           option("Completed", "completed"),
           option("Hiatus", "hiatus"),
-          option("Seasonal", "seasonal"),
           option("Dropped", "dropped"),
+          option("Axed", "axed"),
         ],
       },
       {
         type_name: "SelectFilter",
         name: "Type",
         state: 0,
-        values: [option("All", ""), option("Manhwa", "manhwa"), option("Manga", "manga"), option("Manhua", "manhua")],
+        values: [
+          option("All", ""),
+          option("Manhwa", "manhwa"),
+          option("Manhua", "manhua"),
+          option("Mangatoon", "manga"),
+        ],
       },
       {
         type_name: "GroupFilter",
@@ -319,24 +298,50 @@ class DefaultExtension extends MProvider {
           ["Action", "action"],
           ["Adventure", "adventure"],
           ["Comedy", "comedy"],
+          ["Crazy MC", "crazy-mc"],
+          ["Dark Fantasy", "dark-fantasy"],
+          ["Demon", "demon"],
           ["Drama", "drama"],
+          ["Dungeons", "dungeons"],
           ["Fantasy", "fantasy"],
-          ["Horror", "horror"],
+          ["Game", "game"],
+          ["Genius MC", "genius-mc"],
           ["Isekai", "isekai"],
           ["Magic", "magic"],
           ["Martial Arts", "martial-arts"],
+          ["Murim", "murim"],
           ["Mystery", "mystery"],
+          ["Necromancer", "necromancer"],
+          ["Overpowered", "overpowered"],
           ["Psychological", "psychological"],
           ["Regression", "regression"],
           ["Reincarnation", "reincarnation"],
+          ["Revenge", "revenge"],
           ["Romance", "romance"],
           ["School Life", "school-life"],
           ["Sci-fi", "sci-fi"],
+          ["Shoujo", "shoujo"],
           ["Shounen", "shounen"],
+          ["Slice of Life", "slice-of-life"],
           ["Supernatural", "supernatural"],
-          ["Thriller", "thriller"],
+          ["System", "system"],
+          ["Tower", "tower"],
           ["Tragedy", "tragedy"],
+          ["Transmigration", "transmigration"],
+          ["Villain", "villain"],
+          ["Violence", "violence"],
+          ["Wuxia", "wuxia"],
         ].map((g) => box(g[0], g[1])),
+      },
+      {
+        type_name: "TextFilter",
+        name: "Creator",
+        state: "",
+      },
+      {
+        type_name: "TextFilter",
+        name: "Minimum Chapters",
+        state: "",
       },
     ];
   }

@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.asurascans.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.3.5",
+    version: "0.3.6",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -150,6 +150,17 @@ class DefaultExtension extends MProvider {
         : [];
     const minChapters = parseInt(text("Minimum Chapters"), 10);
 
+    const timeframe = value("Time frame", "");
+    if (timeframe) {
+      return this.rankedPage(page, timeframe, {
+        query: query,
+        status: status,
+        type: type,
+        genres: genres,
+        minChapters: minChapters,
+      });
+    }
+
     const offset = (page - 1) * 20;
     const params = [`offset=${offset}`, "limit=20", `sort=${sort}`, `order=${direction || "desc"}`];
     if (query) params.push(`search=${encodeURIComponent(query)}`);
@@ -159,6 +170,31 @@ class DefaultExtension extends MProvider {
     if (minChapters > 0) params.push(`min_chapters=${minChapters}`);
 
     return this.parseList(await this.apiGet(`/api/series?${params.join("&")}`));
+  }
+
+  // The Daily/Weekly/Monthly rankings come from /api/trending/{window}, which
+  // takes no filters and no paging, so its top 100 is fetched once and the
+  // chosen filters and page are applied here. The ranking keeps its own order.
+  async rankedPage(page, timeframe, picked) {
+    const period = { daily: "day", weekly: "week", monthly: "month" }[timeframe] || "week";
+    const json = await this.apiGet(`/api/trending/${period}?limit=100`);
+    const needle = String(picked.query || "").toLowerCase();
+    const rows = ((json && json.data) || []).filter((item) => {
+      if (needle && String(item.title || "").toLowerCase().indexOf(needle) < 0) return false;
+      if (picked.status && String(item.status || "").toLowerCase() !== picked.status) return false;
+      if (picked.type && String(item.type || "").toLowerCase() !== picked.type) return false;
+      if (picked.minChapters > 0 && Number(item.chapter_count || 0) < picked.minChapters) return false;
+      if (picked.genres.length) {
+        const slugs = (item.genres || []).map((g) => (g && g.slug) || g);
+        if (!picked.genres.every((slug) => slugs.indexOf(slug) >= 0)) return false;
+      }
+      return true;
+    });
+    const offset = (page - 1) * 20;
+    const result = this.parseList({ data: rows.slice(offset, offset + 20) });
+    // parseList guesses from the row count; here the filtered total is known.
+    result.hasNextPage = offset + 20 < rows.length;
+    return result;
   }
 
   async getDetail(url) {
@@ -233,12 +269,23 @@ class DefaultExtension extends MProvider {
       .map((pageUrl) => ({ url: pageUrl, headers: headers }));
   }
 
-  // Mirrors https://asurascans.com/browse/comics minus the account-only
-  // controls: Sort, Status, Type, Genres, Minimum Chapters.
+  // Mirrors https://asurascans.com/browse/comics (Sort, Status, Type, Genres,
+  // Minimum Chapters) plus a Time frame row over the site's ranking feed.
   getFilterList() {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
     const box = (name, value) => ({ type_name: "CheckBox", name: name, value: value, state: false });
     return [
+      {
+        type_name: "SelectFilter",
+        name: "Time frame",
+        state: 0,
+        values: [
+          option("All time", ""),
+          option("Daily", "daily"),
+          option("Weekly", "weekly"),
+          option("Monthly", "monthly"),
+        ],
+      },
       {
         type_name: "SelectFilter",
         name: "Sort By",

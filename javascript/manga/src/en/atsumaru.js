@@ -529,7 +529,6 @@ class DefaultExtension extends MProvider {
           this.option("Trending", "trending:desc"),
           this.option("Date Added", "dateAdded:desc"),
           this.option("Release Date", "released:desc"),
-          this.option("Top Rated", "avgRating:desc"),
           this.option("Title A-Z", "title:asc"),
           this.option("Title Z-A", "title:desc"),
         ],

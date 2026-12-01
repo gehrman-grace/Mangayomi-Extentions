@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangafire.png",
     typeSource: "single",
     itemType: 0,
-    version: "1.0.7",
+    version: "1.0.8",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -569,7 +569,7 @@ class DefaultExtension extends MProvider {
         name: "Status",
         state: [
           ["Releasing", "releasing"],
-          ["Completed", "completed"],
+          ["Completed", "finished"],
           ["On Hiatus", "on_hiatus"],
           ["Discontinued", "discontinued"],
           ["Not Yet Released", "not_yet_released"],

@@ -108,16 +108,49 @@ class DefaultExtension extends MProvider {
 
   async getLatestUpdates(page) {
     const number = Math.max(parseInt(page, 10) || 1, 1);
-    return await this.browse(`/manga/?order=latest${number > 1 ? `&page=${number}` : ""}`);
+    return await this.browse(`/manga/?order=update${number > 1 ? `&page=${number}` : ""}`);
+  }
+
+  byName(filters, name) {
+    return Array.isArray(filters) ? filters.find((filter) => filter && filter.name === name) : null;
+  }
+
+  // Read a SelectFilter's chosen value, falling back to the site default.
+  selected(filters, name, fallback) {
+    const filter = this.byName(filters, name);
+    if (!filter || !Array.isArray(filter.values) || filter.state == null) return fallback;
+    const option = filter.values[filter.state];
+    return option && option.value != null ? String(option.value) : fallback;
+  }
+
+  checked(filters, name) {
+    const group = this.byName(filters, name);
+    if (!group || !Array.isArray(group.state)) return [];
+    return group.state
+      .filter((box) => box && box.state === true)
+      .map((box) => String(box.value));
+  }
+
+  // The site's advanced search form: genre[] (repeatable), status, type, order.
+  archivePath(filters, page) {
+    const genres = this.checked(filters, "Genre");
+    const parts = [];
+    for (const genre of genres.length ? genres : ["4", "16"]) {
+      parts.push(encodeURIComponent("genre[]") + "=" + encodeURIComponent(genre));
+    }
+    parts.push("status=" + encodeURIComponent(this.selected(filters, "Status", "")));
+    parts.push("type=" + encodeURIComponent(this.selected(filters, "Type", "manhwa")));
+    parts.push("order=" + encodeURIComponent(this.selected(filters, "Order by", "")));
+    return `/manga/?${parts.join("&")}${this.pageSuffix(page)}`;
   }
 
   async search(query, page, filters) {
     const text = query ? String(query).trim() : "";
-    if (!text) return await this.getPopular(page);
+    if (!text) return await this.browse(this.archivePath(filters, page));
     const number = Math.max(parseInt(page, 10) || 1, 1);
-    return await this.browse(
-      `/?s=${encodeURIComponent(text)}&post_type=wp-manga${number > 1 ? `&page=${number}` : ""}`
-    );
+    const path =
+      `/?s=${encodeURIComponent(text)}&post_type=wp-manga` + (number > 1 ? `&paged=${number}` : "");
+    return await this.browse(path);
   }
 
   statusCode(status) {
@@ -265,8 +298,113 @@ class DefaultExtension extends MProvider {
     return images;
   }
 
-  // Filters are not mapped yet.
+  // Mirrors the site's Genre, Status, Type and Order by dropdowns.
+  // Defaults reproduce the archive URL the source opens on
+  // (Action + Adventure manhwa).
   getFilterList() {
-    return [];
+    const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
+    const select = (name, rows, state) => ({
+      type_name: "SelectFilter",
+      name: name,
+      state: state || 0,
+      values: rows.map((row) => option(row[0], row[1])),
+    });
+
+    const genres = [
+      ["Action", "4", true],
+      ["Adventure", "16", true],
+      ["Comedy", "5"],
+      ["Cooking", "38"],
+      ["Crazy MC", "122"],
+      ["Crime", "46"],
+      ["Demons", "13"],
+      ["Drama", "6"],
+      ["Dungeons", "121"],
+      ["Ecchi", "17"],
+      ["Fantasy", "7"],
+      ["Ghosts", "20"],
+      ["Gore", "102"],
+      ["Harem", "12"],
+      ["Historical", "28"],
+      ["Horror", "18"],
+      ["Isekai", "11"],
+      ["Mafia", "70"],
+      ["Magic", "31"],
+      ["Martial Arts", "9"],
+      ["Mecha", "55"],
+      ["Monsters", "49"],
+      ["murim", "118"],
+      ["Mystery", "29"],
+      ["Post-Apocalyptic", "100"],
+      ["Reborn", "76"],
+      ["Regression", "81"],
+      ["Reincarnation", "14"],
+      ["Return", "33"],
+      ["Revenge", "119"],
+      ["Romance", "26"],
+      ["School Life", "24"],
+      ["Sci-Fi", "23"],
+      ["Seinen", "113"],
+      ["Shounen", "34"],
+      ["Slice of Life", "37"],
+      ["Superhero", "47"],
+      ["Supernatural", "19"],
+      ["Survival", "21"],
+      ["Thriller", "69"],
+      ["Time Travel", "60"],
+      ["Tragedy", "109"],
+      ["Video Games", "93"],
+      ["Villainess", "71"],
+      ["Virtual Reality", "94"],
+      ["Wuxia", "8"],
+      ["Zombies", "103"],
+    ];
+
+    return [
+      {
+        type_name: "GroupFilter",
+        name: "Genre",
+        state: genres.map((row) => ({
+          type_name: "CheckBox",
+          name: row[0],
+          value: row[1],
+          state: row[2] === true,
+        })),
+      },
+      select(
+        "Status",
+        [
+          ["All", ""],
+          ["Ongoing", "ongoing"],
+          ["Completed", "completed"],
+          ["Hiatus", "hiatus"],
+        ],
+        0
+      ),
+      select(
+        "Type",
+        [
+          ["All", ""],
+          ["Manga", "manga"],
+          ["Manhwa", "manhwa"],
+          ["Manhua", "manhua"],
+          ["MangaToon", "comic"],
+          ["Novel", "novel"],
+        ],
+        2
+      ),
+      select(
+        "Order by",
+        [
+          ["Default", ""],
+          ["A-Z", "title"],
+          ["Z-A", "titlereverse"],
+          ["Update", "update"],
+          ["Added", "latest"],
+          ["Popular", "popular"],
+        ],
+        0
+      ),
+    ];
   }
 }

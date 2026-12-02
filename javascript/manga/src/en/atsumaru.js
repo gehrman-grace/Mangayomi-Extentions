@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "",
     "apiUrl": "",
-    "version": "1.0.9",
+    "version": "1.0.10",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
@@ -251,7 +251,13 @@ class DefaultExtension extends MProvider {
       "genreIds",
       genres.excluded.filter((value) => genres.included.indexOf(value) == -1)
     );
-    this.addExactFilter(filterBy, "tagIds", this.selectedGroupValues(this.filterByName(filters, "Tags")));
+    var tags = this.tristateValues(this.filterByName(filters, "Tags"));
+    this.addExactFilter(filterBy, "tagIds", tags.included);
+    this.addExcludeFilter(
+      filterBy,
+      "tagIds",
+      tags.excluded.filter((value) => tags.included.indexOf(value) == -1)
+    );
     this.addListFilter(filterBy, "type", this.selectedGroupValues(this.filterByName(filters, "Manga Type")));
     this.addListFilter(filterBy, "status", this.selectedGroupValues(this.filterByName(filters, "Publishing Status")));
 
@@ -328,7 +334,7 @@ class DefaultExtension extends MProvider {
     var types = this.selectedGroupValues(this.filterByName(filters, "Manga Type"));
     var typeParam = types.length > 0 ? types.join(",") : "Manga,Manwha,Manhua,OEL";
     var includedTags = this.tristateValues(this.filterByName(filters, "Genres")).included.concat(
-      this.selectedGroupValues(this.filterByName(filters, "Tags"))
+      this.tristateValues(this.filterByName(filters, "Tags")).included
     );
     var slug =
       `/api/home2/popular?offset=${offset}&limit=${limit}` +
@@ -350,6 +356,7 @@ class DefaultExtension extends MProvider {
       (query != null && query.trim() != "") ||
       this.selectedGroupValues(this.filterByName(filters, "Publishing Status")).length > 0 ||
       this.tristateValues(this.filterByName(filters, "Genres")).excluded.length > 0 ||
+      this.tristateValues(this.filterByName(filters, "Tags")).excluded.length > 0 ||
       this.selectedValue(this.filterByName(filters, "Release Year"), "") != "" ||
       this.selectedValue(this.filterByName(filters, "Minimum Chapters"), "") != "" ||
       this.selectedValue(this.filterByName(filters, "Official Translation"), "false") == "true";
@@ -580,7 +587,7 @@ class DefaultExtension extends MProvider {
       {
         type_name: "GroupFilter",
         name: "Tags",
-        state: ATSUMARU_TAGS.map((item) => this.checkbox(item[0], item[1])),
+        state: ATSUMARU_TAGS.map((item) => this.tristate(item[0], item[1])),
       },
       {
         type_name: "GroupFilter",

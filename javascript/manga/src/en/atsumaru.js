@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "",
     "apiUrl": "",
-    "version": "1.0.6",
+    "version": "1.0.8",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
@@ -220,11 +220,24 @@ class DefaultExtension extends MProvider {
     filterBy.push(`${field}:=[${values.map((value) => `\`${value}\``).join(",")}]`);
   }
 
+  // Typesense drops any document whose array field contains one of the values.
+  addExcludeFilter(filterBy, field, values) {
+    if (values.length == 0) return;
+    filterBy.push(`${field}:!=[${values.map((value) => `\`${value}\``).join(",")}]`);
+  }
+
   // The filters every search carries, read by name so the list can grow.
   buildSearchParams(query, filters, extraFilter) {
     var filterBy = ["hidden:!=true"];
 
-    this.addExactFilter(filterBy, "genreIds", this.selectedGroupValues(this.filterByName(filters, "Genres")));
+    var includedGenres = this.selectedGroupValues(this.filterByName(filters, "Genres"));
+    this.addExactFilter(filterBy, "genreIds", includedGenres);
+    // Including and excluding the same genre returns nothing, so an explicit
+    // include wins over the exclude list.
+    var excludedGenres = this.selectedGroupValues(this.filterByName(filters, "Excluded Genres")).filter(
+      (value) => includedGenres.indexOf(value) == -1
+    );
+    this.addExcludeFilter(filterBy, "genreIds", excludedGenres);
     this.addExactFilter(filterBy, "tagIds", this.selectedGroupValues(this.filterByName(filters, "Tags")));
     this.addListFilter(filterBy, "type", this.selectedGroupValues(this.filterByName(filters, "Manga Type")));
     this.addListFilter(filterBy, "status", this.selectedGroupValues(this.filterByName(filters, "Publishing Status")));
@@ -323,6 +336,7 @@ class DefaultExtension extends MProvider {
     var narrowed =
       (query != null && query.trim() != "") ||
       this.selectedGroupValues(this.filterByName(filters, "Publishing Status")).length > 0 ||
+      this.selectedGroupValues(this.filterByName(filters, "Excluded Genres")).length > 0 ||
       this.selectedValue(this.filterByName(filters, "Release Year"), "") != "" ||
       this.selectedValue(this.filterByName(filters, "Minimum Chapters"), "") != "" ||
       this.selectedValue(this.filterByName(filters, "Official Translation"), "false") == "true";
@@ -536,6 +550,11 @@ class DefaultExtension extends MProvider {
       {
         type_name: "GroupFilter",
         name: "Genres",
+        state: ATSUMARU_GENRES.map((item) => this.checkbox(item[0], item[1])),
+      },
+      {
+        type_name: "GroupFilter",
+        name: "Excluded Genres",
         state: ATSUMARU_GENRES.map((item) => this.checkbox(item[0], item[1])),
       },
       {

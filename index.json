@@ -122,7 +122,7 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/manga/src/en/weebcentral.js",
     "apiUrl": "",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,

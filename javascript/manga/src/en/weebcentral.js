@@ -8,7 +8,7 @@ const mangayomiSources = [
     iconUrl: "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.weebcentral.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.0",
+    version: "0.2.0",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -109,12 +109,52 @@ class DefaultExtension extends MProvider {
   }
 
   async search(query, page, filters) {
-    if (!query || !String(query).trim()) return await this.getPopular(page);
     const offset = (Math.max(parseInt(page), 1) - 1) * 32;
-    return await this.browse(
-      `/search/data?limit=32&offset=${offset}&display_mode=Full+Display&text=` +
-        encodeURIComponent(String(query).trim())
-    );
+    const text = query ? String(query).trim() : "";
+    const list = Array.isArray(filters) ? filters : [];
+    if (!list.length && !text) return await this.getPopular(page);
+
+    const byName = (name) => list.find((filter) => filter && filter.name === name);
+    const choice = (name) => {
+      const filter = byName(name);
+      if (!filter || !filter.values || filter.state == null) return "";
+      const option = filter.values[filter.state];
+      return option && option.value != null ? String(option.value) : "";
+    };
+    const checked = (name) => {
+      const group = byName(name);
+      return group && Array.isArray(group.state)
+        ? group.state.filter((box) => box && box.state).map((box) => String(box.value))
+        : [];
+    };
+    const param = (key, value) =>
+      key + "=" + encodeURIComponent(String(value)).replace(/%20/g, "+");
+
+    // Every value mirrors the site's own advanced search form.
+    const params = ["limit=32", "offset=" + offset, "display_mode=Full+Display"];
+    const sort = choice("Sort") || "Best Match";
+    const order = choice("Order") || "Ascending";
+    params.push(param("sort", sort));
+    params.push(param("order", order));
+    params.push(param("official", choice("Official Translation") || "Any"));
+    params.push(param("anime", choice("Anime Adaptation") || "Any"));
+    params.push(param("adult", choice("Adult Content") || "False"));
+
+    for (const type of checked("Series Type")) params.push(param("included_type", type));
+    for (const status of checked("Series Status")) params.push(param("included_status", status));
+
+    // Genres are tri-state: state 1 includes the tag, state 2 excludes it.
+    const genres = byName("Genre");
+    if (genres && Array.isArray(genres.state)) {
+      for (const genre of genres.state) {
+        if (!genre || !genre.value) continue;
+        if (genre.state === 1) params.push(param("included_tag", genre.value));
+        else if (genre.state === 2) params.push(param("excluded_tag", genre.value));
+      }
+    }
+
+    if (text) params.push(param("text", text));
+    return await this.browse("/search/data?" + params.join("&"));
   }
 
   seriesId(url) {
@@ -239,7 +279,98 @@ class DefaultExtension extends MProvider {
     return images;
   }
 
+  // Mirrors https://weebcentral.com/search: Sort, Order, Official Translation,
+  // Anime Adaptation, Adult Content, Series Status, Series Type and the
+  // include/exclude genre (tag) list. Defaults match the source's archive URL.
   getFilterList() {
-    return [];
+    const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
+    const select = (name, rows, state) => ({
+      type_name: "SelectFilter",
+      name: name,
+      state: state || 0,
+      values: rows.map((row) => option(row[0], row[1])),
+    });
+    const box = (name, value, state) => ({
+      type_name: "CheckBox",
+      name: name,
+      value: value,
+      state: !!state,
+    });
+    const pick = (name, rows) => ({
+      type_name: "GroupFilter",
+      name: name,
+      state: rows.map((row) => box(row[0], row[1], row[2])),
+    });
+
+    const tags = [
+      "Action", "Adult", "Adventure", "Comedy", "Doujinshi", "Drama", "Ecchi",
+      "Fantasy", "Gender Bender", "Harem", "Hentai", "Historical", "Horror",
+      "Isekai", "Josei", "Lolicon", "Martial Arts", "Mature", "Mecha", "Mystery",
+      "Psychological", "Romance", "School Life", "Sci-fi", "Seinen", "Shotacon",
+      "Shoujo", "Shoujo Ai", "Shounen", "Shounen Ai", "Slice of Life", "Smut",
+      "Sports", "Supernatural", "Tragedy", "Yaoi", "Yuri", "Other",
+    ];
+    const excluded = ["Ecchi", "Harem", "Hentai", "Romance"];
+    const genres = tags.map((name) => ({
+      type_name: "TriState",
+      name: name,
+      value: name,
+      state: excluded.indexOf(name) >= 0 ? 2 : 0,
+      included: true,
+      ignored: true,
+      excluded: true,
+    }));
+    const section = (name) => ({ type_name: "HeaderFilter", name: name, type: "" });
+
+    return [
+      select("Sort", [
+        ["Best Match", "Best Match"],
+        ["Alphabet", "Alphabet"],
+        ["Popularity", "Popularity"],
+        ["Subscribers", "Subscribers"],
+        ["Recently Added", "Recently Added"],
+        ["Latest Updates", "Latest Updates"],
+      ]),
+      select("Order", [
+        ["Ascending", "Ascending"],
+        ["Descending", "Descending"],
+      ]),
+      select("Official Translation", [
+        ["Any", "Any"],
+        ["True", "True"],
+        ["False", "False"],
+      ]),
+      select("Anime Adaptation", [
+        ["Any", "Any"],
+        ["True", "True"],
+        ["False", "False"],
+      ]),
+      select(
+        "Adult Content",
+        [
+          ["Any", "Any"],
+          ["True", "True"],
+          ["False", "False"],
+        ],
+        2
+      ),
+      pick("Series Status", [
+        ["Ongoing", "Ongoing"],
+        ["Complete", "Complete"],
+        ["Hiatus", "Hiatus"],
+        ["Canceled", "Canceled"],
+      ]),
+      pick("Series Type", [
+        ["Manga", "Manga"],
+        ["Manhwa", "Manhwa", true],
+        ["Manhua", "Manhua"],
+        ["OEL", "OEL"],
+      ]),
+      {
+        type_name: "GroupFilter",
+        name: "Genre",
+        state: [section("Genre")].concat(genres),
+      },
+    ];
   }
 }

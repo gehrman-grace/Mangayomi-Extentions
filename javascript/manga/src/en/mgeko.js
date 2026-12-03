@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mgeko.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.1",
+    version: "0.1.2",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -114,11 +114,17 @@ class DefaultExtension extends MProvider {
     return Array.isArray(filters) ? filters.find((filter) => filter && filter.name === name) : null;
   }
 
-  // Read a SelectFilter's chosen value, falling back to the site default.
+  // These lists are SortFilters: the app shows them as a dropdown of values
+  // (a SelectFilter would open a picker sheet from the bottom instead). The
+  // chosen row arrives as { index, ascending }.
   selected(filters, name, fallback) {
     const filter = this.byName(filters, name);
-    if (!filter || !Array.isArray(filter.values) || filter.state == null) return fallback;
-    const option = filter.values[filter.state];
+    if (!filter || !Array.isArray(filter.values)) return fallback;
+    const state = filter.state;
+    const raw = state && typeof state === "object" ? state.index : state;
+    const index = parseInt(raw, 10);
+    if (!Number.isFinite(index) || index < 0 || index >= filter.values.length) return fallback;
+    const option = filter.values[index];
     return option && option.value != null ? String(option.value) : fallback;
   }
 
@@ -343,10 +349,12 @@ class DefaultExtension extends MProvider {
   // (Action + Adventure + Fantasy, minus Harem/Romance/ladies).
   getFilterList() {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
+    // A dropdown of values, like the app's sort rows; SelectFilter would open a
+    // picker sheet from the bottom of the screen.
     const select = (name, rows, state) => ({
-      type_name: "SelectFilter",
+      type_name: "SortFilter",
       name: name,
-      state: state || 0,
+      state: { index: state || 0, ascending: false, type_name: "SortState" },
       values: rows.map((row) => option(row[0], row[1])),
     });
     // Ignore / only this / all but this, like MangaFire's genre group: state 1

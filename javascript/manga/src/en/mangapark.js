@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangapark.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.0",
+    version: "0.1.1",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -30,10 +30,10 @@ class DefaultExtension extends MProvider {
   }
 
   // The listing the source opens on:
-  // https://mangapark.cc/search?type[]=manhwa&genre[]=action&genre[]=adventure&status[]=1&sort=recently_updated
-  // Recently updated Action/Adventure manhwa.
+  // https://mangapark.cc/search?type%5B%5D=manhwa&genre%5B%5D=action&genre%5B%5D=adventure&genre%5B%5D=revenge&status%5B%5D=1&sort=rating
+  // Best rated Action/Adventure/Revenge manhwa that is still ongoing.
   get defaultQuery() {
-    return "type[]=manhwa&genre[]=action&genre[]=adventure&status[]=1&sort=recently_updated";
+    return "type[]=manhwa&genre[]=action&genre[]=adventure&genre[]=revenge&status[]=1&sort=rating";
   }
 
   get headers() {

@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mgeko.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.0",
+    version: "0.1.1",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -122,15 +122,22 @@ class DefaultExtension extends MProvider {
     return option && option.value != null ? String(option.value) : fallback;
   }
 
-  // A group the app did not send at all falls back to the site default set, so
-  // getPopular() keeps the archive the source opens on. An empty group the app
-  // did send (everything unchecked) is respected.
-  checked(filters, name, fallback) {
-    const group = this.byName(filters, name);
-    if (!group || !Array.isArray(group.state)) return Array.isArray(fallback) ? fallback : [];
-    return group.state
-      .filter((box) => box && box.state === true)
-      .map((box) => String(box.value));
+  // The Genre group is tri-state: 1 = only this, 2 = all but this, 0 = ignore.
+  // A missing group falls back to the defaults the source opens on; a group the
+  // app did send (even all zeros) is respected.
+  genres(filters) {
+    const group = this.byName(filters, "Genre");
+    const included = [];
+    const excluded = [];
+    if (!group || !Array.isArray(group.state)) {
+      return { included: ["Action", "Adventure", "Fantasy"], excluded: ["Harem", "Romance", "ladies"] };
+    }
+    for (const entry of group.state) {
+      if (!entry || entry.value == null) continue;
+      if (entry.state === 1) included.push(String(entry.value));
+      else if (entry.state === 2) excluded.push(String(entry.value));
+    }
+    return { included: included, excluded: excluded };
   }
 
   isChecked(filters, name, fallback) {
@@ -148,19 +155,14 @@ class DefaultExtension extends MProvider {
       if (value !== "" && value != null) parts.push(key + "=" + encodeURIComponent(value));
     };
 
-    add(
-      "include_genres",
-      this.checked(filters, "Include genres", ["Action", "Adventure", "Fantasy"]).join(",")
-    );
+    const genres = this.genres(filters);
+    add("include_genres", genres.included.join(","));
     add("page", String(number));
     add("min_chapters", this.selected(filters, "Min chapters", "0"));
     add("max_chapters", this.selected(filters, "Max chapters", "9995"));
     add("min_rating", this.selected(filters, "Min rating", "0"));
     if (this.isChecked(filters, "Safe mode", true)) add("safe_mode", "1");
-    add(
-      "exclude_genres",
-      this.checked(filters, "Exclude genres", ["Harem", "Romance", "ladies"]).join(",")
-    );
+    add("exclude_genres", genres.excluded.join(","));
     add("status", this.selected(filters, "Status", ""));
     add("type", this.selected(filters, "Type", ""));
     add("sort", this.selected(filters, "Sort by", ""));
@@ -347,7 +349,9 @@ class DefaultExtension extends MProvider {
       state: state || 0,
       values: rows.map((row) => option(row[0], row[1])),
     });
-    const genres = (checkedNames) =>
+    // Ignore / only this / all but this, like MangaFire's genre group: state 1
+    // fills include_genres, state 2 fills exclude_genres.
+    const tri = (included, excluded) =>
       [
         "Action",
         "Adventure",
@@ -384,22 +388,23 @@ class DefaultExtension extends MProvider {
         "Webtoons",
         "ladies",
       ].map((name) => ({
-        type_name: "CheckBox",
+        type_name: "TriState",
         name: name,
         value: name,
-        state: checkedNames.indexOf(name) >= 0,
+        state: included.indexOf(name) >= 0 ? 1 : excluded.indexOf(name) >= 0 ? 2 : 0,
+        included: true,
+        ignored: true,
+        excluded: true,
       }));
 
     return [
       {
         type_name: "GroupFilter",
-        name: "Include genres",
-        state: genres(["Action", "Adventure", "Fantasy"]),
-      },
-      {
-        type_name: "GroupFilter",
-        name: "Exclude genres",
-        state: genres(["Harem", "Romance", "ladies"]),
+        name: "Genre",
+        state: tri(
+          ["Action", "Adventure", "Fantasy"],
+          ["Harem", "Romance", "ladies"]
+        ),
       },
       select(
         "Status",

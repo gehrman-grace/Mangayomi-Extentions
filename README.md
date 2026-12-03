@@ -9,6 +9,7 @@ Manga, anime and novel sources for [Mangayomi](https://github.com/kodjodevf/mang
 | Asura Scans | Manga | https://asurascans.com | 0.3.0 |
 | Manga Fire | Manga | https://mangafire.to | 1.0.1 |
 | Manga Pill | Manga | https://mangapill.com | 2.0.0 |
+| Mgeko | Manga | https://www.mgeko.cc | 0.1.0 |
 | Atsumaru | Manga | https://atsu.moe | 1.0.2 |
 | HiAnime | Anime | https://hianime.fm | 0.7.4 |
 | AniKoto | Anime | https://anikototv.bz | 0.4.31 |

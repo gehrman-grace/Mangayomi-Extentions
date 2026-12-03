@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.comix.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.0",
+    version: "0.1.1",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -36,10 +36,10 @@ class DefaultExtension extends MProvider {
   }
 
   // The listing the source opens on:
-  // https://comix.to/browse?types=manga&genres_in=6%2C7%2C29%2C87267
-  // Action, Adventure, Tragedy and Mature manga.
+  // https://comix.to/browse?types=manhwa&genres_in=6%2C7%2C29&content_rating=safe
+  // Action, Adventure and Tragedy manhwa with the safe content rating.
   get defaultQuery() {
-    return "types=manga&genres_in=6%2C7%2C29%2C87267";
+    return "types=manhwa&genres_in=6%2C7%2C29&content_rating=safe";
   }
 
   get headers() {
@@ -332,12 +332,19 @@ class DefaultExtension extends MProvider {
   // ---- Listing -------------------------------------------------------------
 
   listingParams(page) {
+    // The site writes repeatable filters as comma lists in the address bar; the
+    // API takes them one value per `name[]`.
+    const repeatable = ["types", "genres_in"];
     const params = [];
     for (const part of this.defaultQuery.split("&")) {
       const split = part.split("=");
       const name = split[0];
       const value = decodeURIComponent(split.slice(1).join("="));
       if (!name || !value) continue;
+      if (repeatable.indexOf(name) < 0) {
+        params.push([name, value]);
+        continue;
+      }
       for (const item of value.split(",")) {
         if (item !== "") params.push([name + "[]", item]);
       }

@@ -8,7 +8,6 @@ Manga, anime and novel sources for [Mangayomi](https://github.com/kodjodevf/mang
 |------|------|------|---------|
 | Asura Scans | Manga | https://asurascans.com | 0.3.0 |
 | Manga Fire | Manga | https://mangafire.to | 1.0.1 |
-| Vortex Scans | Manga | https://vortexscans.org | 1.0.0 |
 | Manga Pill | Manga | https://mangapill.com | 2.0.0 |
 | Atsumaru | Manga | https://atsu.moe | 1.0.2 |
 | HiAnime | Anime | https://hianime.fm | 0.7.4 |
@@ -57,7 +56,6 @@ has to sit at the repository root exactly as it does here.
   the app's WebView once and solve it.
 - Asura Scans chapters flagged premium return no pages; the source reports that
   instead of an empty reader.
-- Vortex Scans and Manga Pill are parsed from their server-rendered HTML.
 
 ## Novels
 

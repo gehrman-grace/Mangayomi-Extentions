@@ -8,7 +8,7 @@ const mangayomiSources = [
     iconUrl: "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangapill.png",
     typeSource: "single",
     itemType: 0,
-    version: "2.0.5",
+    version: "2.0.6",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -116,10 +116,9 @@ class DefaultExtension extends MProvider {
     if (type) parts.push("type=" + encodeURIComponent(type));
     if (status) parts.push("status=" + encodeURIComponent(status));
     const genreFilter = safe[2];
-    if (genreFilter && Array.isArray(genreFilter.state)) {
-      for (const box of genreFilter.state) {
-        if (box.state) parts.push("genre=" + encodeURIComponent(box.value));
-      }
+    if (genreFilter && Array.isArray(genreFilter.values)) {
+      const chosen = genreFilter.values[genreFilter.state];
+      if (chosen && chosen.value) parts.push("genre=" + encodeURIComponent(chosen.value));
     }
     parts.push("page=" + page);
     return this.listing("/search?" + parts.join("&"), true);
@@ -215,7 +214,6 @@ class DefaultExtension extends MProvider {
 
   getFilterList() {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
-    const box = (name, value) => ({ type_name: "CheckBox", name: name, value: value });
     return [
       {
         type_name: "SelectFilter",
@@ -244,9 +242,11 @@ class DefaultExtension extends MProvider {
         ],
       },
       {
-        type_name: "GroupFilter",
+        type_name: "SelectFilter",
         name: "Genre",
-        state: [
+        state: 0,
+        values: [option("Any", "")].concat(
+          [
           "Action",
           "Adventure",
           "Cars",
@@ -292,7 +292,8 @@ class DefaultExtension extends MProvider {
           "Vampire",
           "Yaoi",
           "Yuri",
-        ].map((g) => box(g, g)),
+          ].map((g) => option(g, g))
+        ),
       },
     ];
   }

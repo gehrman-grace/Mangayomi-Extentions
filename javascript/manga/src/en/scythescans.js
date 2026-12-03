@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.scythescans.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.0",
+    version: "0.1.2",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -123,19 +123,13 @@ class DefaultExtension extends MProvider {
     return option && option.value != null ? String(option.value) : fallback;
   }
 
-  checked(filters, name) {
-    const group = this.byName(filters, name);
-    if (!group || !Array.isArray(group.state)) return [];
-    return group.state
-      .filter((box) => box && box.state === true)
-      .map((box) => String(box.value));
-  }
-
-  // The site's advanced search form: genre[] (repeatable), status, type, order.
+  // The site's advanced search form: genre[], status, type, order. "Any"
+  // keeps the archive's own Action + Adventure.
   archivePath(filters, page) {
-    const genres = this.checked(filters, "Genre");
+    const chosen = this.selected(filters, "Genre", "");
+    const genres = chosen ? [chosen] : ["4", "16"];
     const parts = [];
-    for (const genre of genres.length ? genres : ["4", "16"]) {
+    for (const genre of genres) {
       parts.push(encodeURIComponent("genre[]") + "=" + encodeURIComponent(genre));
     }
     parts.push("status=" + encodeURIComponent(this.selected(filters, "Status", "")));
@@ -311,8 +305,8 @@ class DefaultExtension extends MProvider {
     });
 
     const genres = [
-      ["Action", "4", true],
-      ["Adventure", "16", true],
+      ["Action", "4"],
+      ["Adventure", "16"],
       ["Comedy", "5"],
       ["Cooking", "38"],
       ["Crazy MC", "122"],
@@ -361,16 +355,7 @@ class DefaultExtension extends MProvider {
     ];
 
     return [
-      {
-        type_name: "GroupFilter",
-        name: "Genre",
-        state: genres.map((row) => ({
-          type_name: "CheckBox",
-          name: row[0],
-          value: row[1],
-          state: row[2] === true,
-        })),
-      },
+      select("Genre", [["Any", ""]].concat(genres)),
       select(
         "Status",
         [

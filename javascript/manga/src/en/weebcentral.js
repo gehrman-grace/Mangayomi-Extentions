@@ -8,7 +8,7 @@ const mangayomiSources = [
     iconUrl: "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.weebcentral.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.2.0",
+    version: "0.2.1",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -121,12 +121,6 @@ class DefaultExtension extends MProvider {
       const option = filter.values[filter.state];
       return option && option.value != null ? String(option.value) : "";
     };
-    const checked = (name) => {
-      const group = byName(name);
-      return group && Array.isArray(group.state)
-        ? group.state.filter((box) => box && box.state).map((box) => String(box.value))
-        : [];
-    };
     const param = (key, value) =>
       key + "=" + encodeURIComponent(String(value)).replace(/%20/g, "+");
 
@@ -140,18 +134,12 @@ class DefaultExtension extends MProvider {
     params.push(param("anime", choice("Anime Adaptation") || "Any"));
     params.push(param("adult", choice("Adult Content") || "False"));
 
-    for (const type of checked("Series Type")) params.push(param("included_type", type));
-    for (const status of checked("Series Status")) params.push(param("included_status", status));
-
-    // Genres are tri-state: state 1 includes the tag, state 2 excludes it.
-    const genres = byName("Genre");
-    if (genres && Array.isArray(genres.state)) {
-      for (const genre of genres.state) {
-        if (!genre || !genre.value) continue;
-        if (genre.state === 1) params.push(param("included_tag", genre.value));
-        else if (genre.state === 2) params.push(param("excluded_tag", genre.value));
-      }
-    }
+    const type = choice("Series Type");
+    if (type) params.push(param("included_type", type));
+    const status = choice("Series Status");
+    if (status) params.push(param("included_status", status));
+    const genre = choice("Genre");
+    if (genre) params.push(param("included_tag", genre));
 
     if (text) params.push(param("text", text));
     return await this.browse("/search/data?" + params.join("&"));
@@ -290,18 +278,6 @@ class DefaultExtension extends MProvider {
       state: state || 0,
       values: rows.map((row) => option(row[0], row[1])),
     });
-    const box = (name, value, state) => ({
-      type_name: "CheckBox",
-      name: name,
-      value: value,
-      state: !!state,
-    });
-    const pick = (name, rows) => ({
-      type_name: "GroupFilter",
-      name: name,
-      state: rows.map((row) => box(row[0], row[1], row[2])),
-    });
-
     const tags = [
       "Action", "Adult", "Adventure", "Comedy", "Doujinshi", "Drama", "Ecchi",
       "Fantasy", "Gender Bender", "Harem", "Hentai", "Historical", "Horror",
@@ -310,17 +286,6 @@ class DefaultExtension extends MProvider {
       "Shoujo", "Shoujo Ai", "Shounen", "Shounen Ai", "Slice of Life", "Smut",
       "Sports", "Supernatural", "Tragedy", "Yaoi", "Yuri", "Other",
     ];
-    const excluded = ["Ecchi", "Harem", "Hentai", "Romance"];
-    const genres = tags.map((name) => ({
-      type_name: "TriState",
-      name: name,
-      value: name,
-      state: excluded.indexOf(name) >= 0 ? 2 : 0,
-      included: true,
-      ignored: true,
-      excluded: true,
-    }));
-    const section = (name) => ({ type_name: "HeaderFilter", name: name, type: "" });
 
     return [
       select("Sort", [
@@ -354,23 +319,25 @@ class DefaultExtension extends MProvider {
         ],
         2
       ),
-      pick("Series Status", [
+      select("Series Status", [
+        ["Any", ""],
         ["Ongoing", "Ongoing"],
         ["Complete", "Complete"],
         ["Hiatus", "Hiatus"],
         ["Canceled", "Canceled"],
       ]),
-      pick("Series Type", [
-        ["Manga", "Manga"],
-        ["Manhwa", "Manhwa", true],
-        ["Manhua", "Manhua"],
-        ["OEL", "OEL"],
-      ]),
-      {
-        type_name: "GroupFilter",
-        name: "Genre",
-        state: [section("Genre")].concat(genres),
-      },
+      select(
+        "Series Type",
+        [
+          ["Any", ""],
+          ["Manga", "Manga"],
+          ["Manhwa", "Manhwa"],
+          ["Manhua", "Manhua"],
+          ["OEL", "OEL"],
+        ],
+        2
+      ),
+      select("Genre", [["Any", ""]].concat(tags.map((name) => [name, name]))),
     ];
   }
 }

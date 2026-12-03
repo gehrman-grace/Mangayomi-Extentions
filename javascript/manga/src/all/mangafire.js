@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangafire.png",
     typeSource: "single",
     itemType: 0,
-    version: "1.0.8",
+    version: "1.0.9",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -271,11 +271,13 @@ class DefaultExtension extends MProvider {
       const n = parseInt(String(value || "").trim(), 10);
       return Number.isFinite(n) && n > 0 ? n : null;
     };
-    const groupNumber = (group, name) => {
-      if (!group || !Array.isArray(group.state)) return null;
-      const entry = group.state.find((e) => e && e.name === name);
-      return entry ? readNumber(entry.state) : null;
+    const picked = (name) => {
+      const filter = byName(name);
+      if (!filter || !Array.isArray(filter.values)) return null;
+      const chosen = filter.values[filter.state];
+      return chosen && chosen.value != null ? chosen.value : null;
     };
+    const field = (name) => readNumber((byName(name) || {}).state);
 
     // `authors[]` only takes author ids; a typed name falls back to the
     // site's keyword search.
@@ -288,10 +290,8 @@ class DefaultExtension extends MProvider {
     }
     if (keyword) params.push(["keyword", keyword]);
 
-    const typeFilter = byName("Type");
-    if (typeFilter && Array.isArray(typeFilter.state)) {
-      for (const entry of typeFilter.state) if (entry.state) params.push(["types[]", entry.value]);
-    }
+    const type = picked("Type");
+    if (type) params.push(["types[]", type]);
 
     const ratingFilter = byName("Content rating");
     if (ratingFilter && Array.isArray(ratingFilter.values)) {
@@ -299,29 +299,19 @@ class DefaultExtension extends MProvider {
       if (chosen && chosen.value) params.push(["content_rating", chosen.value]);
     }
 
-    const genreFilter = byName("Genre");
-    if (genreFilter && Array.isArray(genreFilter.state)) {
-      for (const entry of genreFilter.state) {
-        if (!entry || !entry.value) continue;
-        if (entry.state === 1) params.push(["genres_in[]", entry.value]);
-        else if (entry.state === 2) params.push(["genres_ex[]", entry.value]);
-      }
-    }
+    const genre = picked("Genre");
+    if (genre) params.push(["genres_in[]", genre]);
 
-    const statusFilter = byName("Status");
-    if (statusFilter && Array.isArray(statusFilter.state)) {
-      for (const entry of statusFilter.state) if (entry.state) params.push(["statuses[]", entry.value]);
-    }
+    const status = picked("Status");
+    if (status) params.push(["statuses[]", status]);
 
-    const yearFilter = byName("Release year");
-    const yearFrom = groupNumber(yearFilter, "From");
-    const yearTo = groupNumber(yearFilter, "To");
+    const yearFrom = field("Release year from");
+    const yearTo = field("Release year to");
     if (yearFrom) params.push(["year_from", String(yearFrom)]);
     if (yearTo) params.push(["year_to", String(yearTo)]);
 
-    const chapterFilter = byName("Chapters");
-    const chapterMin = groupNumber(chapterFilter, "Min chapters");
-    const chapterMax = groupNumber(chapterFilter, "Max chapters");
+    const chapterMin = field("Min chapters");
+    const chapterMax = field("Max chapters");
     // The chapters filter is a count; max only applies above a minimum.
     if (chapterMin) params.push(["min_chap", String(chapterMin)]);
     if (chapterMax) {
@@ -424,33 +414,107 @@ class DefaultExtension extends MProvider {
 
   getFilterList() {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
-    const box = (name, value) => ({ type_name: "CheckBox", name: name, value: value, state: false });
     const input = (name) => ({ type_name: "TextFilter", name: name, state: "" });
-    // Ignore / only these / all but these. MangaFire filters every id through
-    // genres_in[] and genres_ex[]; the sections are the site's own.
-    const tri = (rows) =>
-      rows.map((row) => ({
-        type_name: "TriState",
-        name: row[0],
-        value: row[1],
-        state: 0,
-        included: true,
-        ignored: true,
-        excluded: true,
-      }));
-    const section = (name) => ({ type_name: "HeaderFilter", name: name, type: "" });
+    const select = (name, rows, state) => ({
+      type_name: "SelectFilter",
+      name: name,
+      state: state || 0,
+      values: [option("Any", "")].concat(rows.map((row) => option(row[0], row[1]))),
+    });
+
+    // The site's own sections — Genres, Themes, Formats, Demographic — as one
+    // list; the sheet's search field narrows it.
+    const genres = [
+      ["Action", "1"],
+      ["Adult", "268929"],
+      ["Adventure", "78"],
+      ["Boys Love", "4"],
+      ["Comedy", "5"],
+      ["Crime", "268921"],
+      ["Drama", "6"],
+      ["Ecchi", "7"],
+      ["Fantasy", "79"],
+      ["Girls Love", "9"],
+      ["Hentai", "268930"],
+      ["Historical", "268922"],
+      ["Horror", "530"],
+      ["Isekai", "13"],
+      ["Magical Girls", "268923"],
+      ["Mature", "268931"],
+      ["Mecha", "19"],
+      ["Medical", "268924"],
+      ["Mystery", "22"],
+      ["Philosophical", "268925"],
+      ["Psychological", "536"],
+      ["Romance", "26"],
+      ["Sci-Fi", "28"],
+      ["Slice of Life", "538"],
+      ["Smut", "268932"],
+      ["Sports", "34"],
+      ["Superhero", "268926"],
+      ["Thriller", "38"],
+      ["Tragedy", "268927"],
+      ["Wuxia", "268928"],
+      ["Aliens", "268933"],
+      ["Animals", "268934"],
+      ["Cooking", "268935"],
+      ["Crossdressing", "268936"],
+      ["Delinquents", "268937"],
+      ["Demons", "268938"],
+      ["Genderswap", "268939"],
+      ["Ghosts", "268940"],
+      ["Gyaru", "268941"],
+      ["Harem", "268942"],
+      ["Incest", "268943"],
+      ["Loli", "268944"],
+      ["Mafia", "268945"],
+      ["Magic", "268946"],
+      ["Martial Arts", "268947"],
+      ["Military", "268948"],
+      ["Monster Girls", "268949"],
+      ["Monsters", "268950"],
+      ["Music", "268951"],
+      ["Ninja", "268952"],
+      ["Office Workers", "268953"],
+      ["Police", "268954"],
+      ["Post-Apocalyptic", "268955"],
+      ["Reincarnation", "268956"],
+      ["Reverse Harem", "268957"],
+      ["Samurai", "268958"],
+      ["School Life", "268959"],
+      ["Shota", "268960"],
+      ["Supernatural", "268961"],
+      ["Survival", "268962"],
+      ["Time Travel", "268963"],
+      ["Traditional Games", "268964"],
+      ["Vampires", "268965"],
+      ["Video Games", "268966"],
+      ["Villainess", "268967"],
+      ["Virtual Reality", "268968"],
+      ["Zombies", "268969"],
+      ["4-Koma", "268970"],
+      ["Adaptation", "268973"],
+      ["Anthology", "268971"],
+      ["Award Winning", "268972"],
+      ["Doujinshi", "268974"],
+      ["Full Color", "268978"],
+      ["Long Strip", "268976"],
+      ["Oneshot", "268975"],
+      ["Web Comic", "268977"],
+      ["Josei", "268919"],
+      ["Kodomo", "340652"],
+      ["Seinen", "268920"],
+      ["Shoujo", "268917"],
+      ["Shounen", "268918"],
+    ];
 
     return [
-      {
-        type_name: "GroupFilter",
-        name: "Type",
-        state: [
-          ["Manga", "manga"],
-          ["Manhwa", "manhwa"],
-          ["Manhua", "manhua"],
-          ["Other", "other"],
-        ].map((row) => box(row[0], row[1])),
-      },
+      select("Type", [
+        ["Manga", "manga"],
+        ["Manhwa", "manhwa"],
+        ["Manhua", "manhua"],
+        ["Other", "other"],
+      ]),
       {
         type_name: "SelectFilter",
         name: "Content rating",
@@ -463,129 +527,19 @@ class DefaultExtension extends MProvider {
           ["Pornographic", "pornographic"],
         ].map((row) => option(row[0], row[1])),
       },
-      // Opens as one list, with the site's own sections: Genres, Themes,
-      // Formats and Demographic.
-      {
-        type_name: "GroupFilter",
-        name: "Genre",
-        state: [
-          section("Genres"),
-          ...tri([
-            ["Action", "1"],
-            ["Adult", "268929"],
-            ["Adventure", "78"],
-            ["Boys Love", "4"],
-            ["Comedy", "5"],
-            ["Crime", "268921"],
-            ["Drama", "6"],
-            ["Ecchi", "7"],
-            ["Fantasy", "79"],
-            ["Girls Love", "9"],
-            ["Hentai", "268930"],
-            ["Historical", "268922"],
-            ["Horror", "530"],
-            ["Isekai", "13"],
-            ["Magical Girls", "268923"],
-            ["Mature", "268931"],
-            ["Mecha", "19"],
-            ["Medical", "268924"],
-            ["Mystery", "22"],
-            ["Philosophical", "268925"],
-            ["Psychological", "536"],
-            ["Romance", "26"],
-            ["Sci-Fi", "28"],
-            ["Slice of Life", "538"],
-            ["Smut", "268932"],
-            ["Sports", "34"],
-            ["Superhero", "268926"],
-            ["Thriller", "38"],
-            ["Tragedy", "268927"],
-            ["Wuxia", "268928"],
-          ]),
-          section("Themes"),
-          ...tri([
-            ["Aliens", "268933"],
-            ["Animals", "268934"],
-            ["Cooking", "268935"],
-            ["Crossdressing", "268936"],
-            ["Delinquents", "268937"],
-            ["Demons", "268938"],
-            ["Genderswap", "268939"],
-            ["Ghosts", "268940"],
-            ["Gyaru", "268941"],
-            ["Harem", "268942"],
-            ["Incest", "268943"],
-            ["Loli", "268944"],
-            ["Mafia", "268945"],
-            ["Magic", "268946"],
-            ["Martial Arts", "268947"],
-            ["Military", "268948"],
-            ["Monster Girls", "268949"],
-            ["Monsters", "268950"],
-            ["Music", "268951"],
-            ["Ninja", "268952"],
-            ["Office Workers", "268953"],
-            ["Police", "268954"],
-            ["Post-Apocalyptic", "268955"],
-            ["Reincarnation", "268956"],
-            ["Reverse Harem", "268957"],
-            ["Samurai", "268958"],
-            ["School Life", "268959"],
-            ["Shota", "268960"],
-            ["Supernatural", "268961"],
-            ["Survival", "268962"],
-            ["Time Travel", "268963"],
-            ["Traditional Games", "268964"],
-            ["Vampires", "268965"],
-            ["Video Games", "268966"],
-            ["Villainess", "268967"],
-            ["Virtual Reality", "268968"],
-            ["Zombies", "268969"],
-          ]),
-          section("Formats"),
-          ...tri([
-            ["4-Koma", "268970"],
-            ["Adaptation", "268973"],
-            ["Anthology", "268971"],
-            ["Award Winning", "268972"],
-            ["Doujinshi", "268974"],
-            ["Full Color", "268978"],
-            ["Long Strip", "268976"],
-            ["Oneshot", "268975"],
-            ["Web Comic", "268977"],
-          ]),
-          section("Demographic"),
-          ...tri([
-            ["Josei", "268919"],
-            ["Kodomo", "340652"],
-            ["Seinen", "268920"],
-            ["Shoujo", "268917"],
-            ["Shounen", "268918"],
-          ]),
-        ],
-      },
-      {
-        type_name: "GroupFilter",
-        name: "Status",
-        state: [
-          ["Releasing", "releasing"],
-          ["Completed", "finished"],
-          ["On Hiatus", "on_hiatus"],
-          ["Discontinued", "discontinued"],
-          ["Not Yet Released", "not_yet_released"],
-        ].map((row) => box(row[0], row[1])),
-      },
+      select("Genre", genres),
+      select("Status", [
+        ["Releasing", "releasing"],
+        ["Completed", "finished"],
+        ["On Hiatus", "on_hiatus"],
+        ["Discontinued", "discontinued"],
+        ["Not Yet Released", "not_yet_released"],
+      ]),
       input("Author"),
-      {
-        type_name: "GroupFilter",
-        name: "Release year",
-        state: [input("From"), input("To")],
-      },
-      {
-        type_name: "GroupFilter",
-        name: "Chapters",
-        state: [input("Min chapters"), input("Max chapters")],
-      },
+      input("Release year from"),
+      input("Release year to"),
+      input("Min chapters"),
+      input("Max chapters"),
       {
         type_name: "SelectFilter",
         name: "Sort",

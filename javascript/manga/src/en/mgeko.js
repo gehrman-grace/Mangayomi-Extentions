@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mgeko.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.3",
+    version: "0.1.4",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -128,22 +128,16 @@ class DefaultExtension extends MProvider {
     return option && option.value != null ? String(option.value) : fallback;
   }
 
-  // The Genre group is tri-state: 1 = only this, 2 = all but this, 0 = ignore.
-  // A missing group falls back to the defaults the source opens on; a group the
-  // app did send (even all zeros) is respected.
+  // The Genre row is one choice. A missing filter falls back to the defaults
+  // the source opens on (Action + Adventure + Fantasy, minus Harem/Romance/
+  // ladies); "Any" leaves the browse unfiltered.
   genres(filters) {
-    const group = this.byName(filters, "Genre");
-    const included = [];
-    const excluded = [];
-    if (!group || !Array.isArray(group.state)) {
+    const filter = this.byName(filters, "Genre");
+    if (!filter || !Array.isArray(filter.values)) {
       return { included: ["Action", "Adventure", "Fantasy"], excluded: ["Harem", "Romance", "ladies"] };
     }
-    for (const entry of group.state) {
-      if (!entry || entry.value == null) continue;
-      if (entry.state === 1) included.push(String(entry.value));
-      else if (entry.state === 2) excluded.push(String(entry.value));
-    }
-    return { included: included, excluded: excluded };
+    const genre = this.selected(filters, "Genre", "");
+    return { included: genre ? [genre] : [], excluded: [] };
   }
 
   isChecked(filters, name, fallback) {
@@ -357,10 +351,8 @@ class DefaultExtension extends MProvider {
       state: state || 0,
       values: rows.map((row) => option(row[0], row[1])),
     });
-    // Ignore / only this / all but this, like MangaFire's genre group: state 1
-    // fills include_genres, state 2 fills exclude_genres.
-    const tri = (included, excluded) =>
-      [
+    // One genre at a time; "Any" leaves the browse unfiltered.
+    const genreNames = [
         "Action",
         "Adventure",
         "Comedy",
@@ -395,25 +387,10 @@ class DefaultExtension extends MProvider {
         "Tragedy",
         "Webtoons",
         "ladies",
-      ].map((name) => ({
-        type_name: "TriState",
-        name: name,
-        value: name,
-        state: included.indexOf(name) >= 0 ? 1 : excluded.indexOf(name) >= 0 ? 2 : 0,
-        included: true,
-        ignored: true,
-        excluded: true,
-      }));
+    ];
 
     return [
-      {
-        type_name: "GroupFilter",
-        name: "Genre",
-        state: tri(
-          ["Action", "Adventure", "Fantasy"],
-          ["Harem", "Romance", "ladies"]
-        ),
-      },
+      select("Genre", [["Any", ""]].concat(genreNames.map((name) => [name, name]))),
       select(
         "Status",
         [

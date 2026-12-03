@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.asurascans.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.3.6",
+    version: "0.3.7",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -143,11 +143,8 @@ class DefaultExtension extends MProvider {
     const [sort, direction] = value("Sort By", "latest:desc").split(":");
     const status = value("Status", "");
     const type = value("Type", "");
-    const genreFilter = byName("Genres");
-    const genres =
-      genreFilter && Array.isArray(genreFilter.state)
-        ? genreFilter.state.filter((box) => box.state).map((box) => box.value)
-        : [];
+    const genre = value("Genres", "");
+    const genres = genre ? [genre] : [];
     const minChapters = parseInt(text("Minimum Chapters"), 10);
 
     const timeframe = value("Time frame", "");
@@ -273,7 +270,6 @@ class DefaultExtension extends MProvider {
   // Minimum Chapters) plus a Time frame row over the site's ranking feed.
   getFilterList() {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
-    const box = (name, value) => ({ type_name: "CheckBox", name: name, value: value, state: false });
     return [
       {
         type_name: "SelectFilter",
@@ -323,9 +319,11 @@ class DefaultExtension extends MProvider {
         ],
       },
       {
-        type_name: "GroupFilter",
+        type_name: "SelectFilter",
         name: "Genres",
-        state: [
+        state: 0,
+        values: [option("Any", "")].concat(
+          [
           ["Action", "action"],
           ["Adventure", "adventure"],
           ["Comedy", "comedy"],
@@ -362,7 +360,8 @@ class DefaultExtension extends MProvider {
           ["Villain", "villain"],
           ["Violence", "violence"],
           ["Wuxia", "wuxia"],
-        ].map((g) => box(g[0], g[1])),
+          ].map((g) => option(g[0], g[1]))
+        ),
       },
       {
         type_name: "TextFilter",

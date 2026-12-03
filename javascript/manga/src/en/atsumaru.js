@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "",
     "apiUrl": "",
-    "version": "1.0.10",
+    "version": "1.0.11",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
@@ -195,25 +195,11 @@ class DefaultExtension extends MProvider {
     }
   }
 
-  // Genres are the site's tri-state rows: 1 includes, 2 excludes, 0 ignores.
-  tristateValues(filter) {
-    var included = [];
-    var excluded = [];
-    if (!filter || !filter.state) return { included, excluded };
-    filter.state.forEach((item) => {
-      if (item.state === 1 || item.state == "1") included.push(item.value);
-      else if (item.state === 2 || item.state == "2") excluded.push(item.value);
-    });
-    return { included, excluded };
-  }
-
-  selectedGroupValues(filter) {
-    var values = [];
-    if (!filter || !filter.state) return values;
-    filter.state.forEach((item) => {
-      if (item.state == true) values.push(item.value);
-    });
-    return values;
+  // A single-choice filter as the list the site's filters take, or none for
+  // "Any".
+  singleValue(filters, name) {
+    var value = this.selectedValue(this.filterByName(filters, name), "");
+    return value == "" ? [] : [value];
   }
 
   selectedValue(filter, fallback) {
@@ -242,24 +228,10 @@ class DefaultExtension extends MProvider {
   buildSearchParams(query, filters, extraFilter) {
     var filterBy = ["hidden:!=true"];
 
-    var genres = this.tristateValues(this.filterByName(filters, "Genres"));
-    this.addExactFilter(filterBy, "genreIds", genres.included);
-    // Including and excluding the same genre returns nothing, so an explicit
-    // include wins over the exclude list.
-    this.addExcludeFilter(
-      filterBy,
-      "genreIds",
-      genres.excluded.filter((value) => genres.included.indexOf(value) == -1)
-    );
-    var tags = this.tristateValues(this.filterByName(filters, "Tags"));
-    this.addExactFilter(filterBy, "tagIds", tags.included);
-    this.addExcludeFilter(
-      filterBy,
-      "tagIds",
-      tags.excluded.filter((value) => tags.included.indexOf(value) == -1)
-    );
-    this.addListFilter(filterBy, "type", this.selectedGroupValues(this.filterByName(filters, "Manga Type")));
-    this.addListFilter(filterBy, "status", this.selectedGroupValues(this.filterByName(filters, "Publishing Status")));
+    this.addExactFilter(filterBy, "genreIds", this.singleValue(filters, "Genres"));
+    this.addExactFilter(filterBy, "tagIds", this.singleValue(filters, "Tags"));
+    this.addListFilter(filterBy, "type", this.singleValue(filters, "Manga Type"));
+    this.addListFilter(filterBy, "status", this.singleValue(filters, "Publishing Status"));
 
     var year = this.selectedValue(this.filterByName(filters, "Release Year"), "");
     if (year != "") filterBy.push(`releaseYear:=[${year}]`);
@@ -331,10 +303,10 @@ class DefaultExtension extends MProvider {
   async trendingSearch(query, page, filters, timeframe) {
     var limit = 40;
     var offset = (Math.max(parseInt(page), 1) - 1) * limit;
-    var types = this.selectedGroupValues(this.filterByName(filters, "Manga Type"));
+    var types = this.singleValue(filters, "Manga Type");
     var typeParam = types.length > 0 ? types.join(",") : "Manga,Manwha,Manhua,OEL";
-    var includedTags = this.tristateValues(this.filterByName(filters, "Genres")).included.concat(
-      this.tristateValues(this.filterByName(filters, "Tags")).included
+    var includedTags = this.singleValue(filters, "Genres").concat(
+      this.singleValue(filters, "Tags")
     );
     var slug =
       `/api/home2/popular?offset=${offset}&limit=${limit}` +
@@ -354,9 +326,9 @@ class DefaultExtension extends MProvider {
 
     var narrowed =
       (query != null && query.trim() != "") ||
-      this.selectedGroupValues(this.filterByName(filters, "Publishing Status")).length > 0 ||
-      this.tristateValues(this.filterByName(filters, "Genres")).excluded.length > 0 ||
-      this.tristateValues(this.filterByName(filters, "Tags")).excluded.length > 0 ||
+      this.singleValue(filters, "Publishing Status").length > 0 ||
+      this.singleValue(filters, "Genres").length > 0 ||
+      this.singleValue(filters, "Tags").length > 0 ||
       this.selectedValue(this.filterByName(filters, "Release Year"), "") != "" ||
       this.selectedValue(this.filterByName(filters, "Minimum Chapters"), "") != "" ||
       this.selectedValue(this.filterByName(filters, "Official Translation"), "false") == "true";
@@ -528,22 +500,6 @@ class DefaultExtension extends MProvider {
     return { type_name: "SelectOption", name, value };
   }
 
-  checkbox(name, value) {
-    return { type_name: "CheckBox", name, value };
-  }
-
-  tristate(name, value) {
-    return {
-      type_name: "TriState",
-      name,
-      value,
-      state: 0,
-      included: true,
-      ignored: true,
-      excluded: true,
-    };
-  }
-
   getYearOptions() {
     var values = [this.option("Any", "")];
     var currentYear = new Date().getFullYear();
@@ -580,34 +536,46 @@ class DefaultExtension extends MProvider {
         ],
       },
       {
-        type_name: "GroupFilter",
+        type_name: "SelectFilter",
         name: "Genres",
-        state: ATSUMARU_GENRES.map((item) => this.tristate(item[0], item[1])),
+        state: 0,
+        values: [this.option("Any", "")].concat(
+          ATSUMARU_GENRES.map((item) => this.option(item[0], item[1]))
+        ),
       },
       {
-        type_name: "GroupFilter",
+        type_name: "SelectFilter",
         name: "Tags",
-        state: ATSUMARU_TAGS.map((item) => this.tristate(item[0], item[1])),
+        state: 0,
+        values: [this.option("Any", "")].concat(
+          ATSUMARU_TAGS.map((item) => this.option(item[0], item[1]))
+        ),
       },
       {
-        type_name: "GroupFilter",
+        type_name: "SelectFilter",
         name: "Manga Type",
-        state: [
-          ["Manga", "Manga"],
-          ["Manhwa", "Manwha"],
-          ["Manhua", "Manhua"],
-          ["OEL", "OEL"],
-        ].map((item) => this.checkbox(item[0], item[1])),
+        state: 0,
+        values: [this.option("Any", "")].concat(
+          [
+            ["Manga", "Manga"],
+            ["Manhwa", "Manwha"],
+            ["Manhua", "Manhua"],
+            ["OEL", "OEL"],
+          ].map((item) => this.option(item[0], item[1]))
+        ),
       },
       {
-        type_name: "GroupFilter",
+        type_name: "SelectFilter",
         name: "Publishing Status",
-        state: [
-          ["Ongoing", "Ongoing"],
-          ["Completed", "Completed"],
-          ["Hiatus", "Hiatus"],
-          ["Canceled", "Canceled"],
-        ].map((item) => this.checkbox(item[0], item[1])),
+        state: 0,
+        values: [this.option("Any", "")].concat(
+          [
+            ["Ongoing", "Ongoing"],
+            ["Completed", "Completed"],
+            ["Hiatus", "Hiatus"],
+            ["Canceled", "Canceled"],
+          ].map((item) => this.option(item[0], item[1]))
+        ),
       },
       {
         type_name: "SelectFilter",

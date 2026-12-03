@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mgeko.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.2",
+    version: "0.1.3",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -114,9 +114,9 @@ class DefaultExtension extends MProvider {
     return Array.isArray(filters) ? filters.find((filter) => filter && filter.name === name) : null;
   }
 
-  // These lists are SortFilters: the app shows them as a dropdown of values
-  // (a SelectFilter would open a picker sheet from the bottom instead). The
-  // chosen row arrives as { index, ascending }.
+  // Read a list filter's chosen value, falling back to the site default.
+  // The app sends the row index as a number; the SortState object shape is
+  // accepted too so an older saved filter list keeps working.
   selected(filters, name, fallback) {
     const filter = this.byName(filters, name);
     if (!filter || !Array.isArray(filter.values)) return fallback;
@@ -349,12 +349,12 @@ class DefaultExtension extends MProvider {
   // (Action + Adventure + Fantasy, minus Harem/Romance/ladies).
   getFilterList() {
     const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
-    // A dropdown of values, like the app's sort rows; SelectFilter would open a
-    // picker sheet from the bottom of the screen.
+    // A SelectFilter is the app's picker: tapping the row opens the list as a
+    // sheet from the bottom (SortFilter would expand in place instead).
     const select = (name, rows, state) => ({
-      type_name: "SortFilter",
+      type_name: "SelectFilter",
       name: name,
-      state: { index: state || 0, ascending: false, type_name: "SortState" },
+      state: state || 0,
       values: rows.map((row) => option(row[0], row[1])),
     });
     // Ignore / only this / all but this, like MangaFire's genre group: state 1

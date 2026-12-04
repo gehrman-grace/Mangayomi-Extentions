@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangapark.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.1",
+    version: "0.1.2",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -74,12 +74,23 @@ class DefaultExtension extends MProvider {
       }
       name = String(name || "").trim();
       if (!name) continue;
+      if (this.isNovel(unit, name)) continue;
 
       const img = unit.selectFirst("img");
       const imageUrl = img ? String(img.attr("data-src") || img.attr("src") || "").trim() : "";
       list.push({ name: name, imageUrl: imageUrl, link: this.siteBase + href });
     }
     return list;
+  }
+
+  // Novels are catalogued as manga entries ("Solo Leveling: Ragnarok (Novel)")
+  // but have no pages, so cards the site tags as Novel are left out of every
+  // listing and search result.
+  isNovel(unit, name) {
+    const type = unit.selectFirst("span.type");
+    const label = type ? String(type.text || "").trim().toLowerCase() : "";
+    if (label) return label === "novel";
+    return /\(novel\)$/i.test(String(name || "").trim());
   }
 
   hasPage(doc, page) {

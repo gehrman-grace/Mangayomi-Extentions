@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "",
     "apiUrl": "",
-    "version": "1.0.11",
+    "version": "1.0.12",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
@@ -226,7 +226,9 @@ class DefaultExtension extends MProvider {
 
   // The filters every search carries, read by name so the list can grow.
   buildSearchParams(query, filters, extraFilter) {
-    var filterBy = ["hidden:!=true"];
+    // The index also holds the site's novels (medium "Novel"); those have no
+    // manga pages, so every search stays on comics.
+    var filterBy = ["hidden:!=true", "medium:=`Comic`"];
 
     this.addExactFilter(filterBy, "genreIds", this.singleValue(filters, "Genres"));
     this.addExactFilter(filterBy, "tagIds", this.singleValue(filters, "Tags"));

@@ -8,7 +8,7 @@ const mangayomiSources = [
     iconUrl: "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangapill.png",
     typeSource: "single",
     itemType: 0,
-    version: "2.0.6",
+    version: "2.0.7",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -59,6 +59,7 @@ class DefaultExtension extends MProvider {
         const href = anchors[0].attr("href");
         if (!href || seen[href]) continue;
         seen[href] = true;
+        if (this.isNovel(cell)) continue;
 
         let name = "";
         const titleAnchor = anchors.length > 1 ? anchors[1] : anchors[0];
@@ -81,6 +82,16 @@ class DefaultExtension extends MProvider {
       }
     }
     return list;
+  }
+
+  // The site also catalogues novels, which carry a "novel" type badge next to
+  // the year and status badges. They are not manga, so those cards are left out
+  // of every listing and search result.
+  isNovel(cell) {
+    for (const node of cell.select("div")) {
+      if (String(node.text || "").trim().toLowerCase() === "novel") return true;
+    }
+    return false;
   }
 
   // Only /search honours ?page=; /mangas/new and /chapters always answer with

@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.comix.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.1",
+    version: "0.1.2",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -356,7 +356,11 @@ class DefaultExtension extends MProvider {
 
   async listing(params) {
     const result = await this.api("/manga", params);
-    const list = (result.items || []).map((item) => ({
+    // Novels are filed as type "other" with a "(Novel)" title suffix; they are
+    // not manga, so they are left out of every list.
+    const list = (result.items || [])
+      .filter((item) => !/\(novel\)$/i.test(this.decode(item.title)))
+      .map((item) => ({
       name: this.decode(item.title),
       imageUrl: this.imageUrl(item.poster),
       link: `${this.siteBase}/title/${item.hid}`,

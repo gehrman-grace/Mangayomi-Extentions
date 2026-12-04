@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.comix.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.2",
+    version: "0.2.0",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -382,13 +382,82 @@ class DefaultExtension extends MProvider {
 
   async search(query, page, filters) {
     const text = query ? String(query).trim() : "";
-    if (!text) return await this.getPopular(page);
-    return await this.listing([
-      ["keyword", text],
-      ["order[relevance]", "desc"],
-      ["page", String(page)],
-      ["limit", "28"],
-    ]);
+    if (!text && !this.hasSelection(filters)) return await this.getPopular(page);
+    return await this.listing(this.queryParams(text, filters, page));
+  }
+
+  // ---- Filters -------------------------------------------------------------
+
+  byName(filters, name) {
+    return Array.isArray(filters) ? filters.find((filter) => filter && filter.name === name) : null;
+  }
+
+  // A SelectFilter's chosen value, or "" for the "Any" row.
+  selected(filters, name) {
+    const filter = this.byName(filters, name);
+    if (!filter || !Array.isArray(filter.values) || filter.state == null) return "";
+    const option = filter.values[filter.state];
+    return option && option.value != null ? String(option.value) : "";
+  }
+
+  typed(filters, name) {
+    const filter = this.byName(filters, name);
+    return filter && filter.state != null ? String(filter.state).trim() : "";
+  }
+
+  // Anything other than the plain listing (the source's own browse default)
+  // means the user built a query.
+  hasSelection(filters) {
+    if (!Array.isArray(filters) || !filters.length) return false;
+    const names = ["Type", "Content rating", "Genre", "Format", "Demographic", "Status", "Year from", "Year to", "Chapters from", "Chapters to"];
+    for (const name of names) {
+      if (this.selected(filters, name) || this.typed(filters, name)) return true;
+    }
+    return this.selected(filters, "Sort by") !== "chapter_updated_at:desc";
+  }
+
+  // The website's browse form: SORT BY, CONTENT RATING, TYPES, GENRES,
+  // DEMOGRAPHIC, RELEASE STATUS, CHAPTERS, RELEASE YEAR, plus the FORMATS
+  // group from its TAGS panel.
+  queryParams(text, filters, page) {
+    const params = [];
+    if (text) params.push(["keyword", text]);
+
+    const sort = this.selected(filters, "Sort by") || "chapter_updated_at:desc";
+    const split = sort.split(":");
+    params.push([`order[${split[0]}]`, split[1] || "desc"]);
+
+    const ratings = this.selected(filters, "Content rating");
+    if (ratings) {
+      for (const rating of ratings.split(",")) params.push(["content_rating[]", rating]);
+    }
+
+    const pairs = [
+      ["Type", "types[]"],
+      ["Genre", "genres_in[]"],
+      ["Format", "genres_in[]"],
+      ["Demographic", "demographics[]"],
+      ["Status", "statuses[]"],
+    ];
+    for (const pair of pairs) {
+      const value = this.selected(filters, pair[0]);
+      if (value) params.push([pair[1], value]);
+    }
+
+    const numbers = [
+      ["Chapters from", "min_chap"],
+      ["Chapters to", "max_chap"],
+      ["Year from", "year_from"],
+      ["Year to", "year_to"],
+    ];
+    for (const number of numbers) {
+      const value = this.typed(filters, number[0]);
+      if (value) params.push([number[1], value]);
+    }
+
+    params.push(["page", String(page)]);
+    params.push(["limit", "28"]);
+    return params;
   }
 
   // ---- Detail --------------------------------------------------------------
@@ -513,7 +582,115 @@ class DefaultExtension extends MProvider {
   }
 
   getFilterList() {
-    return [];
+    const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
+    const select = (name, rows, state) => ({
+      type_name: "SelectFilter",
+      name: name,
+      state: state || 0,
+      values: rows.map((row) => option(row[0], row[1])),
+    });
+    const text = (name) => ({ type_name: "TextFilter", name: name, state: "" });
+
+    // Genre and format ids are the ones the site's own dropdowns send.
+    const genres = [
+      ["Action", "6"],
+      ["Adult", "87264"],
+      ["Adventure", "7"],
+      ["Boys Love", "8"],
+      ["Comedy", "9"],
+      ["Crime", "10"],
+      ["Drama", "11"],
+      ["Ecchi", "87265"],
+      ["Fantasy", "12"],
+      ["Girls Love", "13"],
+      ["Harem", "40"],
+      ["Hentai", "87266"],
+      ["Historical", "14"],
+      ["Horror", "15"],
+      ["Isekai", "16"],
+      ["Magical Girls", "17"],
+      ["Mature", "87267"],
+      ["Mecha", "18"],
+      ["Medical", "19"],
+      ["Mystery", "20"],
+      ["Philosophical", "21"],
+      ["Psychological", "22"],
+      ["Romance", "23"],
+      ["Sci-Fi", "24"],
+      ["Slice of Life", "25"],
+      ["Smut", "87268"],
+      ["Sports", "26"],
+      ["Superhero", "27"],
+      ["Thriller", "28"],
+      ["Tragedy", "29"],
+      ["Wuxia", "30"],
+    ];
+
+    const formats = [
+      ["4-Koma", "93164"],
+      ["Adaptation", "93167"],
+      ["Anthology", "93165"],
+      ["Award Winning", "93166"],
+      ["Doujinshi", "93168"],
+      ["Full Color", "93172"],
+      ["Long Strip", "93170"],
+      ["Oneshot", "93169"],
+      ["Web Comic", "93171"],
+    ];
+
+    return [
+      select("Sort by", [
+        ["Best match", "relevance:desc"],
+        ["Latest update", "chapter_updated_at:desc"],
+        ["Recently added", "created_at:desc"],
+        ["Title (A-Z)", "title:asc"],
+        ["Title (Z-A)", "title:desc"],
+        ["Year (newest)", "year:desc"],
+        ["Year (oldest)", "year:asc"],
+        ["Highest rated", "score:desc"],
+        ["Most viewed (7 days)", "views_7d:desc"],
+        ["Most viewed (30 days)", "views_30d:desc"],
+        ["Most viewed (90 days)", "views_90d:desc"],
+        ["Most viewed (all time)", "views_total:desc"],
+        ["Most followed", "follows_total:desc"],
+      ], 1),
+      select("Content rating", [
+        ["Any", ""],
+        ["Safe", "safe"],
+        ["Safe + Suggestive", "safe,suggestive"],
+        ["Suggestive", "suggestive"],
+        ["Erotica", "erotica"],
+        ["Pornographic", "pornographic"],
+      ], 1),
+      select("Type", [
+        ["Any", ""],
+        ["Manga", "manga"],
+        ["Manhwa", "manhwa"],
+        ["Manhua", "manhua"],
+        ["Other", "other"],
+      ]),
+      select("Genre", [["Any", ""]].concat(genres)),
+      select("Format", [["Any", ""]].concat(formats)),
+      select("Demographic", [
+        ["Any", ""],
+        ["Shoujo", "1"],
+        ["Shounen", "2"],
+        ["Josei", "3"],
+        ["Seinen", "4"],
+      ]),
+      select("Status", [
+        ["Any", ""],
+        ["Releasing", "releasing"],
+        ["Finished", "finished"],
+        ["On hiatus", "on_hiatus"],
+        ["Discontinued", "discontinued"],
+        ["Not yet released", "not_yet_released"],
+      ]),
+      text("Chapters from"),
+      text("Chapters to"),
+      text("Year from"),
+      text("Year to"),
+    ];
   }
 
   // ---- Encoding helpers ----------------------------------------------------

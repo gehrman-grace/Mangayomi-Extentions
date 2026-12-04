@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangapark.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.1.2",
+    version: "0.2.0",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -133,8 +133,68 @@ class DefaultExtension extends MProvider {
 
   async search(query, page, filters) {
     const text = query ? String(query).trim() : "";
-    if (!text) return await this.getPopular(page);
-    return await this.listing(`/search?q=${encodeURIComponent(text)}&page=${page}`, page);
+    if (!text && !this.hasSelection(filters)) return await this.getPopular(page);
+    return await this.listing(this.searchPath(text, filters, page), page);
+  }
+
+  // ---- Filters -------------------------------------------------------------
+
+  byName(filters, name) {
+    return Array.isArray(filters) ? filters.find((filter) => filter && filter.name === name) : null;
+  }
+
+  // A SelectFilter's chosen value, or "" for the "Any" row.
+  selected(filters, name) {
+    const filter = this.byName(filters, name);
+    if (!filter || !Array.isArray(filter.values) || filter.state == null) return "";
+    const option = filter.values[filter.state];
+    return option && option.value != null ? String(option.value) : "";
+  }
+
+  typed(filters, name) {
+    const filter = this.byName(filters, name);
+    return filter && filter.state != null ? String(filter.state).trim() : "";
+  }
+
+  // Anything other than the plain listing (the source's own browse default)
+  // means the user built a query.
+  hasSelection(filters) {
+    if (!Array.isArray(filters) || !filters.length) return false;
+    for (const name of ["Type", "Genre", "Status", "Year from", "Year to", "Chapters"]) {
+      if (this.selected(filters, name) || this.typed(filters, name)) return true;
+    }
+    return this.selected(filters, "Sort by") !== "recently_updated";
+  }
+
+  // The website's search form: q, type[], genre[], status[], year_from,
+  // year_to, minchap and sort.
+  searchPath(text, filters, page) {
+    const parts = [];
+    if (text) parts.push(`q=${encodeURIComponent(text)}`);
+
+    const read = [
+      ["Type", "type[]"],
+      ["Genre", "genre[]"],
+      ["Status", "status[]"],
+    ];
+    for (const row of read) {
+      const value = this.selected(filters, row[0]);
+      if (value) parts.push(`${row[1]}=${encodeURIComponent(value)}`);
+    }
+
+    const numbers = [
+      ["Year from", "year_from"],
+      ["Year to", "year_to"],
+      ["Chapters", "minchap"],
+    ];
+    for (const row of numbers) {
+      const value = this.typed(filters, row[0]);
+      if (value) parts.push(`${row[1]}=${encodeURIComponent(value)}`);
+    }
+
+    parts.push(`sort=${encodeURIComponent(this.selected(filters, "Sort by") || "recently_updated")}`);
+    parts.push(`page=${page}`);
+    return `/search?${parts.join("&")}`;
   }
 
   slugFrom(url) {
@@ -328,6 +388,155 @@ class DefaultExtension extends MProvider {
   }
 
   getFilterList() {
-    return [];
+    const option = (name, value) => ({ type_name: "SelectOption", name: name, value: value });
+    const select = (name, rows, state) => ({
+      type_name: "SelectFilter",
+      name: name,
+      state: state || 0,
+      values: rows.map((row) => option(row[0], row[1])),
+    });
+    const text = (name) => ({ type_name: "TextFilter", name: name, state: "" });
+
+    const genres = [
+      ["Action", "action"],
+      ["Adaptation", "adaptation"],
+      ["Adult", "adult"],
+      ["Adult Cast", "adult-cast"],
+      ["Adventure", "adventure"],
+      ["Aliens", "aliens"],
+      ["Animals", "animals"],
+      ["Anthology", "anthology"],
+      ["Award Winning", "award-winning"],
+      ["Boys' Love", "boys-love"],
+      ["Childcare", "childcare"],
+      ["Comedy", "comedy"],
+      ["Cooking", "cooking"],
+      ["Crazy MC", "crazy-mc"],
+      ["Crime", "crime"],
+      ["Crossdressing", "crossdressing"],
+      ["Dark Fantasy", "dark-fantasy"],
+      ["Delinquents", "delinquents"],
+      ["Demons", "demons"],
+      ["Doujinshi", "doujinshi"],
+      ["Drama", "drama"],
+      ["Dungeons", "dungeons"],
+      ["Eastern", "eastern"],
+      ["Ecchi", "ecchi"],
+      ["Fan Colored", "fan-colored"],
+      ["Fantasy", "fantasy"],
+      ["Full Color", "full-color"],
+      ["Game", "game"],
+      ["Gender Bender", "gender-bender"],
+      ["Genius MC", "genius-mc"],
+      ["Ghosts", "ghosts"],
+      ["Girls' Love", "girls-love"],
+      ["Gore", "gore"],
+      ["Gyaru", "gyaru"],
+      ["Harem", "harem"],
+      ["High Stakes Game", "high-stakes-game"],
+      ["Historical", "historical"],
+      ["Horror", "horror"],
+      ["Isekai", "isekai"],
+      ["Josei", "josei"],
+      ["Long Strip", "long-strip"],
+      ["Love Polygon", "love-polygon"],
+      ["Magic", "magic"],
+      ["Magical Girls", "magical-girls"],
+      ["Martial Arts", "martial-arts"],
+      ["Mature", "mature"],
+      ["Mecha", "mecha"],
+      ["Medical", "medical"],
+      ["Military", "military"],
+      ["Monster Girls", "monster-girls"],
+      ["Monsters", "monsters"],
+      ["Murim", "murim"],
+      ["Music", "music"],
+      ["Mystery", "mystery"],
+      ["Mythology", "mythology"],
+      ["Necromancer", "necromancer"],
+      ["Ninja", "ninja"],
+      ["Organized Crime", "organized-crime"],
+      ["Otaku Culture", "otaku-culture"],
+      ["Overpowered", "overpowered"],
+      ["Parody", "parody"],
+      ["Philosophical", "philosophical"],
+      ["Post-Apocalyptic", "post-apocalyptic"],
+      ["Psychological", "psychological"],
+      ["Regression", "regression"],
+      ["Reincarnation", "reincarnation"],
+      ["Revenge", "revenge"],
+      ["Reverse Harem", "reverse-harem"],
+      ["Romance", "romance"],
+      ["Romantic Subtext", "romantic-subtext"],
+      ["School Life", "school-life"],
+      ["Sci-Fi", "sci-fi"],
+      ["Seinen", "seinen"],
+      ["Self-Published", "self-published"],
+      ["Sexual Violence", "sexual-violence"],
+      ["Shota", "shota"],
+      ["Shoujo", "shoujo"],
+      ["Shounen", "shounen"],
+      ["Showbiz", "showbiz"],
+      ["Slice of Life", "slice-of-life"],
+      ["Smut", "smut"],
+      ["Space", "space"],
+      ["Sports", "sports"],
+      ["Streaming", "streaming"],
+      ["Suggestive", "suggestive"],
+      ["Super Power", "super-power"],
+      ["Superhero", "superhero"],
+      ["Supernatural", "supernatural"],
+      ["Survival", "survival"],
+      ["System", "system"],
+      ["Thriller", "thriller"],
+      ["Time Travel", "time-travel"],
+      ["Tower", "tower"],
+      ["Tragedy", "tragedy"],
+      ["Transmigration", "transmigration"],
+      ["Urban Fantasy", "urban-fantasy"],
+      ["User Created", "user-created"],
+      ["Vampires", "vampires"],
+      ["Vanilla", "vanilla"],
+      ["Video Games", "video-games"],
+      ["Villainess", "villainess"],
+      ["Virtual Reality", "virtual-reality"],
+      ["Web Comic", "web-comic"],
+      ["Workplace", "workplace"],
+      ["Wuxia", "wuxia"],
+      ["Xianxia", "xianxia"],
+      ["Xuanhuan", "xuanhuan"],
+      ["Zombies", "zombies"],
+    ];
+
+    // The site also lists a Novel type; novels stay out of this source.
+    return [
+      select("Type", [
+        ["Any", ""],
+        ["Manga", "manga"],
+        ["Manhwa", "manhwa"],
+        ["Manhua", "manhua"],
+        ["Webcomic", "other"],
+      ]),
+      select("Genre", [["Any", ""]].concat(genres)),
+      select("Status", [
+        ["Any", ""],
+        ["Releasing", "1"],
+        ["Finished", "2"],
+        ["On Hiatus", "3"],
+        ["Discontinued", "4"],
+      ]),
+      text("Year from"),
+      text("Year to"),
+      text("Chapters"),
+      select("Sort by", [
+        ["Latest update", "recently_updated"],
+        ["Recently added", "recently_added"],
+        ["Title (A-Z)", "title_az"],
+        ["Title (Z-A)", "title_za"],
+        ["Year (newest)", "year_desc"],
+        ["Year (oldest)", "year_asc"],
+        ["Highest rated", "rating"],
+      ]),
+    ];
   }
 }

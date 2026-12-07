@@ -66,28 +66,6 @@
     "notes": ""
   },
   {
-    "name": "AniWave",
-    "id": 1928374651,
-    "baseUrl": "https://aniwaves.tv",
-    "lang": "en",
-    "typeSource": "single",
-    "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Anime/en.aniwave.png",
-    "dateFormat": "",
-    "dateFormatLocale": "",
-    "isNsfw": false,
-    "hasCloudflare": false,
-    "sourceCodeUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/anime/src/en/aniwave.js",
-    "apiUrl": "",
-    "version": "0.0.1",
-    "isManga": false,
-    "itemType": 1,
-    "isFullData": false,
-    "appMinVerReq": "0.5.0",
-    "additionalParams": "",
-    "sourceCodeLanguage": 1,
-    "notes": ""
-  },
-  {
     "name": "Aniwatch",
     "id": 1746329058,
     "baseUrl": "https://aniwatch.cx",

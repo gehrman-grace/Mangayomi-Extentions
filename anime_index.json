@@ -66,28 +66,6 @@
     "notes": ""
   },
   {
-    "name": "9Anime",
-    "id": 1847220136,
-    "baseUrl": "https://9anime.or.at",
-    "lang": "en",
-    "typeSource": "single",
-    "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Anime/en.9anime.png",
-    "dateFormat": "",
-    "dateFormatLocale": "",
-    "isNsfw": false,
-    "hasCloudflare": false,
-    "sourceCodeUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/anime/src/en/9anime.js",
-    "apiUrl": "",
-    "version": "0.0.4",
-    "isManga": false,
-    "itemType": 1,
-    "isFullData": false,
-    "appMinVerReq": "0.5.0",
-    "additionalParams": "",
-    "sourceCodeLanguage": 1,
-    "notes": ""
-  },
-  {
     "name": "AniWave",
     "id": 1928374651,
     "baseUrl": "https://aniwaves.tv",

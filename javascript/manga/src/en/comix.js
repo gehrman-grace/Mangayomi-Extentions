@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.comix.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.2.0",
+    version: "0.2.1",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -36,10 +36,19 @@ class DefaultExtension extends MProvider {
   }
 
   // The listing the source opens on:
-  // https://comix.to/browse?types=manhwa&genres_in=6%2C7%2C29&content_rating=safe
-  // Action, Adventure and Tragedy manhwa with the safe content rating.
+  // https://comix.to/browse?types=manga&genres_in=6%2C7%2C29%2C87267&genres_ex=40%2C87265%2C87266%2C23
+  // Action, Adventure, Tragedy and Mature manga, without Harem, Ecchi,
+  // Hentai or Romance. The site also sends genres_mode=and and the safe +
+  // suggestive content ratings with that browse, so the source does too.
   get defaultQuery() {
-    return "types=manhwa&genres_in=6%2C7%2C29&content_rating=safe";
+    return (
+      "order%5Bchapter_updated_at%5D=desc" +
+      "&types=manga" +
+      "&genres_in=6%2C7%2C29%2C87267" +
+      "&genres_ex=40%2C87265%2C87266%2C23" +
+      "&genres_mode=and" +
+      "&content_rating=safe%2Csuggestive"
+    );
   }
 
   get headers() {
@@ -86,7 +95,7 @@ class DefaultExtension extends MProvider {
   }
 
   pinnedKey() {
-    return this.buildKey("bqr", this.decodeBase64("GrHlf7LP+MszDnF2Tkg2RQflDesqKfIHAJfmRUgrH4mZHuVS40H/fe9Ctsu5BDiFslWQvBjZfHyWlT5mdW3IrNUExXNcMeDKbXURODEbbX19qEZteObnrQbxbup1dA3+zxeG8I/BDO0Xze5mENLWpOs7SPi+bA58kCfs0Z2ALVclLYIItNXge0SAhCN7X1IyFEHrXyaY2z0MN7vViECL9OrFtHTzfTu1ROejkRCgnMlBBW5tm+fws20Xlq3ihhzcpylEMy+KcbaYjDyZmDQX9/ntBGX0rPuo+6c1+a/xKQKnBV8ZMKKf1cdZ455AoArRjo7Wes5s2US9fn0iVSj/xrrP+8vvhQUy8Uo8tect3ZULNeUrsni0OLGvHFACyfrMbnMeDBb+SCzKcLRtnoUIsMiynmT+rbVNJMhvyPS6qAtRUR2R6hCyITvLzVEZkM+f/x7vyxkAZeOvWz2bltYTSK5DSxryJoL5mDHKyHa3gapz0CGdcCsYUcfCSgENCx3MlnfLBQLRGG6rcNVHnbkiaPVH7z7U+t736oY2wh1tNwU4da5KhwERKnzUG7ijhBTj//X/k0SRhSjgZQ/LtRcmdHx14d+p776XYpB5hPWcAkbcm8Y3pr41myJUfxTMZR8VNfH5jdg54a8D27CRNw1LnF09ZbCZwWIdetUmrucbMM5+orTNjQ3kvEzD5gG1ULMammjxomFQJ7g4fLFwcNlwg7hlHwK/8FalDnooHEDkPFkJWwhLGDX9hhJV18rFIyI8RDfgq8byAEV7rce9tzI01bqflycTg1tYKZKH3KfSnqn14crpGF5Tbk5+YsjCI7STT1HMPnm0vJB89syae1NsjYZt8Uf2a8hvgICH1M08g4+nS7rgQyiOZkvA9Jo7mEA1kToVsNy4FrKmyqICeswad1gawDjcfnkkIvEJS0IrlqK9ItEwY/alkx4VxjD2Odf9cZbQVSvOgIjt+ip/49Uc7TmXiMKA4/OuzPNbPdMW7UNzjqAq7z2+G4YkL665ztrInsAC8W40y85PoQpIl6z9jyUuL7n51OyeSOibaeo7MsVxPRQPsdyR33Btw/6OQuf40qySw2BzUBpYGjWerr3qUP2CeTQ83MB7LJwxSrTmJ8r1bO7R30Sf90iLjqpkN9eXhwxCkc7PLRXkX1rwftn0+yfqGVWagaLT1DhSEbFFrNVgOIFl26QOsNFCnpiQGpuxMUMEog8VTIBghETFonQENoMNvfwDGinMVdSx3qd0S7ZzYE+YdjM7LPQnSOODKB2QjUGuWQx+7y1Z4mRhsGy+rQbrbMaHuJwTHM3/49+T4nWJAwY/gh9lCjN85zisWAo97yCEDAMbNz68OSBxocjliwvWYAWkJHWGXnqXR38yKdIJnSb7QlMqHEoE473QhWdRsi6p7F2HkW2LjKjSOfvg8sWJ0xj8KnODCY3s0KZBigM="));
+    return this.buildKey("w54", this.decodeBase64("TSnnxixlcqRB44ITn/wVsxbX5KoyHlkCTLd+o9J1aek5p4nYAasySKFC0S696PwFXG15EoVJHTOrH/r019u8OAqRoGFgKuQ56iXl68FkhE7QeLSxO4JO2SjlE3tWu1vzKrDNMNfUqu3Ip1h++AEeNfODAxUGaia58oM9HRlVlVtHY+Z58+fg3j3kNEYnd1RIBaI/K+d6T/TkORDmU2AK5NFo0zSbYTulaezV0OxPbIplPPzT6tJUVmN14WgVrXAIcKvJdiw/HyfJUaZTVQn4PuaRjGj7l5H3UOaAuzjL72tsNy1pPzvm+1EF6ZPWdtiiEnEPa2LoXR8CB+0XBDh7wJTZ+u1HASAFNBd9XmKAFfsx+Y7HGAGrwx77ajcrJUGlu/Uvc3yqjbtXgVovW9gg7z3P0BO3Hw83GKx2v3feReASA6/8Lgetfcw+kIGv7tWDAUIii+sHioczFi8rmnIidqBv5lypFnOgfgdY7fJmfX7X59O1sIraxWjLYAQu8TzME60+Z8RxbiBCkLVmJq8I9wxFEVPClgGb7By2lKej49YSsYCBKCOixmWXFFe8EpglH7cdRhfeq9G6zSB4ipZx/tHTyiDACfUg1AyzQUiyU5F+fl3IXa6m2cgP3KoeCvwLXJ7Ch4MEC2QqkDhlGSi2AhKSCvHdYo/Gl78suEf5X1QhdzQmVK7RuPjQba1v+S71ukG0EoKXCXVOabNN41T4M5LjWypiLguNUcMihVEb9SqV765GqtrRE6DSVDY99mzytIBbg4YfT9cOBm++htxUN2/6Wt/S71OrTcsn+cxE4aZmRaEkt7MmW9tpkOWbZO0Lgjf0XIHDNlkGFkdX4m/RpRiO5K6x0SnEKrsVSHQb8mbXhj2nMiQiOsGnYVa7opluypNZ5oC5dPlRyP5bYjNkFc+8iBMFJ9u1dgc/3kAubGvbyK34AB0RQLASiFIGO2P4EM2rqUdcaOPZ5Q7v0p3lRcmCQkBplMcUEvCNT4oWKcGgSsvvThBI0cJg3xp8COYrk3i8Zb7+Ue+i089ZZdFpude66GY4qgrd1kaBvrSppkycr1O+NsM5muxN3nsQYJuT1qgPLksob6HRO1mzCohY0z/w8dXvB17lYLX2LWKFiafrHLAtMXLmWD1fU9qIChA1rMDrR7bQPKATNv6KA44AN0Ual9zJytqNY941k0aC1qTzqGwa68kwDdRWUhzGQOSDdUyhSvR+Kba7NuOigrn6eNbLMuILa37yX77g35Ex8zrKrT1EFPQ2gvUuBIOuuoBdW4A6KC/nRTnwP8jNHtkW6+5ilHXMXbZXyqALeQYXG+w4qDUYIBEVWojvp1oQ0Y2zd0f601DbkXj7HG1lq4r/f77F8B6oL3ZTFMAPpDekMABQ+8HNUzQ0reRXSw3uTT03rQvyGpfGxVhFirfKmyQZP/+y9S3NZX3nrJ1nLSMrRtY="));
   }
 
   async readSiteKey() {
@@ -95,10 +104,23 @@ class DefaultExtension extends MProvider {
     if (!main) throw new Error("Comix: main bundle not found");
     const mainUrl = this.resolve(main[1]);
     const mainSrc = await this.getText(mainUrl);
-    const apicore = /\.\/(apicore-[\w-]+\.js)/.exec(mainSrc);
-    if (!apicore) throw new Error("Comix: apicore bundle not found");
-    const source = await this.getText(this.resolve(apicore[1], mainUrl));
-    const material = this.extractMaterial(source);
+    // The key has moved between the apicore and secure chunks over time, so
+    // every chunk that may hold it is tried in turn.
+    const bundles = [];
+    for (const pattern of [/\.\/(secure-[\w-]+\.js)/, /\.\/(apicore-[\w-]+\.js)/]) {
+      const found = pattern.exec(mainSrc);
+      if (found) bundles.push(found[1]);
+    }
+    let material = null;
+    for (const bundle of bundles) {
+      try {
+        const source = await this.getText(this.resolve(bundle, mainUrl));
+        material = this.extractMaterial(source);
+      } catch (error) {
+        material = null;
+      }
+      if (material) break;
+    }
     if (!material) throw new Error("Comix: site key not found in bundle");
     return this.buildKey(material.kid, material.material);
   }
@@ -151,24 +173,41 @@ class DefaultExtension extends MProvider {
       // The module may fail after the key has been registered.
     }
 
-    for (const name of Object.getOwnPropertyNames(root)) {
-      let value;
+    // The key object sits either on the global itself or inside the chunk's
+    // own shared namespace (vmn… objects), so both levels are scanned.
+    const queues = [root];
+    const seen = [];
+    while (queues.length) {
+      const holder = queues.shift();
+      if (!holder || seen.indexOf(holder) >= 0) continue;
+      seen.push(holder);
+      let names;
       try {
-        value = root[name];
+        names = Object.getOwnPropertyNames(holder);
       } catch (error) {
         continue;
       }
-      if (
-        !value ||
-        typeof value !== "object" ||
-        typeof value.kid !== "string" ||
-        typeof value.material !== "function"
-      ) {
-        continue;
-      }
-      const material = value.material();
-      if (material && material.length === 1088) {
-        return { kid: value.kid, material: Array.from(material) };
+      for (const name of names) {
+        let value;
+        try {
+          value = holder[name];
+        } catch (error) {
+          continue;
+        }
+        if (!value || typeof value !== "object") continue;
+        if (typeof value.kid === "string" && typeof value.material === "function") {
+          let material = null;
+          try {
+            material = value.material();
+          } catch (error) {
+            material = null;
+          }
+          if (material && material.length === 1088) {
+            return { kid: value.kid, material: Array.from(material) };
+          }
+          continue;
+        }
+        if (seen.length < 64) queues.push(value);
       }
     }
     return null;
@@ -334,11 +373,11 @@ class DefaultExtension extends MProvider {
   listingParams(page) {
     // The site writes repeatable filters as comma lists in the address bar; the
     // API takes them one value per `name[]`.
-    const repeatable = ["types", "genres_in"];
+    const repeatable = ["types", "genres_in", "genres_ex", "content_rating"];
     const params = [];
     for (const part of this.defaultQuery.split("&")) {
       const split = part.split("=");
-      const name = split[0];
+      const name = decodeURIComponent(split[0]);
       const value = decodeURIComponent(split.slice(1).join("="));
       if (!name || !value) continue;
       if (repeatable.indexOf(name) < 0) {
@@ -402,18 +441,37 @@ class DefaultExtension extends MProvider {
 
   typed(filters, name) {
     const filter = this.byName(filters, name);
-    return filter && filter.state != null ? String(filter.state).trim() : "";
+    if (!filter || filter.values || filter.state == null) return "";
+    return String(filter.state).trim();
   }
 
   // Anything other than the plain listing (the source's own browse default)
   // means the user built a query.
   hasSelection(filters) {
     if (!Array.isArray(filters) || !filters.length) return false;
-    const names = ["Type", "Content rating", "Genre", "Format", "Demographic", "Status", "Year from", "Year to", "Chapters from", "Chapters to"];
+    const defaults = {
+      Type: "manga",
+      "Content rating": "safe,suggestive",
+      "Sort by": "chapter_updated_at:desc",
+    };
+    const names = [
+      "Type",
+      "Content rating",
+      "Sort by",
+      "Genre",
+      "Format",
+      "Demographic",
+      "Status",
+      "Year from",
+      "Year to",
+      "Chapters from",
+      "Chapters to",
+    ];
     for (const name of names) {
-      if (this.selected(filters, name) || this.typed(filters, name)) return true;
+      const value = this.selected(filters, name) || this.typed(filters, name);
+      if (value && value !== defaults[name]) return true;
     }
-    return this.selected(filters, "Sort by") !== "chapter_updated_at:desc";
+    return false;
   }
 
   // The website's browse form: SORT BY, CONTENT RATING, TYPES, GENRES,
@@ -661,14 +719,14 @@ class DefaultExtension extends MProvider {
         ["Suggestive", "suggestive"],
         ["Erotica", "erotica"],
         ["Pornographic", "pornographic"],
-      ], 1),
+      ], 2),
       select("Type", [
         ["Any", ""],
         ["Manga", "manga"],
         ["Manhwa", "manhwa"],
         ["Manhua", "manhua"],
         ["Other", "other"],
-      ]),
+      ], 1),
       select("Genre", [["Any", ""]].concat(genres)),
       select("Format", [["Any", ""]].concat(formats)),
       select("Demographic", [

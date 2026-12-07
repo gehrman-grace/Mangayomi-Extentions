@@ -153,7 +153,8 @@ class DefaultExtension extends MProvider {
 
   typed(filters, name) {
     const filter = this.byName(filters, name);
-    return filter && filter.state != null ? String(filter.state).trim() : "";
+    if (!filter || filter.values || filter.state == null) return "";
+    return String(filter.state).trim();
   }
 
   // Anything other than the plain listing (the source's own browse default)

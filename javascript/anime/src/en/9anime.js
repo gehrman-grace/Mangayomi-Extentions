@@ -7,7 +7,7 @@ const mangayomiSources = [
     "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Anime/en.9anime.png",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.3",
+    "version": "0.0.4",
     "pkgPath": "anime/src/en/9anime.js",
     "isManga": false,
     "isNsfw": false,
@@ -238,7 +238,9 @@ class DefaultExtension extends MProvider {
   // ----------------------------------------------------------------- video
 
   // The watch page hands its player a base64 of the MegaPlay embed, and the
-  // embed's own markup carries the numeric id getSources takes.
+  // embed's own markup carries the numeric id getSources takes. Episodes can
+  // also be served by other hosts (my.1anime.site hands out a direct MP4), so
+  // every listed server is tried until one yields a stream.
   async getVideoList(url) {
     var parts = String(url).split("|");
     var epId = parts.length > 1 ? parts[1] : "";
@@ -248,53 +250,66 @@ class DefaultExtension extends MProvider {
       this.source.baseUrl + "/ajax/episode/servers?id=" + encodeURIComponent(epId),
       this.ajaxHeaders
     );
-    var embed = "";
-    var m = serversRaw.match(/data-embed=\\?"([A-Za-z0-9+/=]+)\\?"/);
-    if (m) embed = this._b64dec(m[1]);
-    if (!embed) {
-      var m2 = serversRaw.match(/"embed":"([^"]+)"/);
-      if (m2) embed = m2[1];
+    var embeds = [];
+    var blocks = serversRaw.split("server-item");
+    for (var i = 1; i < blocks.length; i++) {
+      var block = blocks[i];
+      var em = block.match(/data-embed=\\?"([A-Za-z0-9+/=]+)\\?"/);
+      if (!em) continue;
+      var embed = this._b64dec(em[1]);
+      if (!embed) continue;
+      var labelMatch = block.match(/class=\\?"btn\\?"[^>]*>([^<]*)</);
+      var typeMatch = block.match(/data-type=\\?"(\\w+)\\?"/);
+      var label = labelMatch ? labelMatch[1].trim() : "";
+      if (typeMatch) label = (label ? label + " " : "") + typeMatch[1].toUpperCase();
+      embeds.push({ url: embed, label: label || "Auto" });
     }
-    if (!embed) return [];
 
-    var embedPage = await this.get(embed, {
-      "User-Agent": this.ua,
-      "Referer": this.source.baseUrl + "/",
-    });
-    var idMatch = embedPage.match(/data-id="(\d+)"/) || embedPage.match(/data-realid="(\d+)"/);
-    if (!idMatch) return [];
-    var mediaId = idMatch[1];
+    var videos = [];
+    for (var j = 0; j < embeds.length && videos.length < 4; j++) {
+      var found = await this.resolveEmbed(embeds[j].url, embeds[j].label);
+      for (var k = 0; k < found.length && videos.length < 4; k++) videos.push(found[k]);
+    }
+    return videos;
+  }
 
+  // MegaPlay keeps the playlist encrypted behind getSources; other hosts (for
+  // example my.1anime.site) put a plain <source src> in the embed page.
+  async resolveEmbed(embed, label) {
     var origin = embed.match(/^https?:\/\/[^/]+/);
     var ref = origin ? origin[0] + "/" : "https://megaplay.buzz/";
-    var langSel = /\/dub/.test(embed) ? "dub" : "sub";
+    var embedPage = await this.get(embed, { "User-Agent": this.ua, "Referer": this.source.baseUrl + "/" });
 
-    var srcRaw = await this.get(
-      ref + "stream/getSources?id=" + mediaId + "&type=" + langSel,
-      {
-        "User-Agent": this.ua,
-        "Referer": embed,
-        "X-Requested-With": "XMLHttpRequest",
-        "Accept": "application/json, text/plain, */*",
-      }
-    );
+    var direct = embedPage.match(/<source[^>]+src="([^"]+)"/i);
+    // The 1anime host serves /stream/<token> with no file extension — it 302s
+    // to the MP4 — so any http(s) <source> is taken.
+    if (direct && /^https?:/i.test(direct[1])) {
+      var url = direct[1].replace(/&amp;/g, "&");
+      return [{ url: url, quality: label, originalUrl: url, headers: { Referer: ref } }];
+    }
+
+    var idMatch = embedPage.match(/data-id="(\d+)"/) || embedPage.match(/data-realid="(\d+)"/);
+    if (!idMatch) return [];
+    var langSel = /\/dub/.test(embed) ? "dub" : "sub";
+    var srcRaw = await this.get(ref + "stream/getSources?id=" + idMatch[1] + "&type=" + langSel, {
+      "User-Agent": this.ua,
+      "Referer": embed,
+      "X-Requested-With": "XMLHttpRequest",
+      "Accept": "application/json, text/plain, */*",
+    });
 
     var file = "";
-    var tracks = [];
     try {
       var data = JSON.parse(srcRaw);
       if (data && data.enc) file = this._decodeEncSources(data.enc);
       if (!file && data && data.sources) file = data.sources.file || (data.sources[0] && data.sources[0].file) || "";
-      if (data && Array.isArray(data.tracks)) tracks = data.tracks;
     } catch (e) {
       var fm = srcRaw.match(/"file":"([^"]+)"/);
       if (fm) file = fm[1].replace(/\\\//g, "/");
     }
     if (!file) return [];
     file = this._signCdnUrl(file);
-
-    var videos = [{ url: file, quality: "Auto", originalUrl: file, headers: { Referer: ref } }];
-    return videos;
+    return [{ url: file, quality: label, originalUrl: file, headers: { Referer: ref } }];
   }
 
   // ---------------------------------------------------------------- helpers

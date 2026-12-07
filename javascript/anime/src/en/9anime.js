@@ -7,7 +7,7 @@ const mangayomiSources = [
     "iconUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Anime/en.9anime.png",
     "typeSource": "single",
     "itemType": 1,
-    "version": "0.0.1",
+    "version": "0.0.3",
     "pkgPath": "anime/src/en/9anime.js",
     "isManga": false,
     "isNsfw": false,
@@ -109,9 +109,21 @@ class DefaultExtension extends MProvider {
     return true;
   }
 
+  // The listing the source opens on — most-watched action/adventure, which is
+  // the browse 9anime.or.at shows when you pick those two genres:
+  // /filter/?keyword=&type=&status=all&season=&language=&sort=mostWatched&year=&genre=3%2C4
+  get defaultQuery() {
+    return (
+      "/filter/?keyword=&type=&status=all&season=&language=" +
+      "&sort=mostWatched&year=&genre=3%2C4"
+    );
+  }
+
   async getPopular(page) {
-    var doc = await this.fetchDoc(page > 1 ? "/page/" + page + "/" : "/");
-    return { list: this.parseList(doc), hasNextPage: this.hasNextPage(doc) };
+    // The filter page ignores its page parameter and always answers with the
+    // first page, so there is nothing past it.
+    var doc = await this.fetchDoc(this.defaultQuery);
+    return { list: this.parseList(doc), hasNextPage: false };
   }
 
   async getLatestUpdates(page) {
@@ -144,7 +156,13 @@ class DefaultExtension extends MProvider {
     var doc = await this.fetchDoc(url);
 
     var name = "";
-    var titleEl = doc.selectFirst(".film-name a") || doc.selectFirst(".anime-info .film-name") || doc.selectFirst("h1");
+    // The page heading — not the first .film-name, which on this theme belongs
+    // to a suggestion card further up.
+    var titleEl =
+      doc.selectFirst(".film-infor .film-name") ||
+      doc.selectFirst(".anime-detail .film-name") ||
+      doc.selectFirst(".breadcrumb .active") ||
+      doc.selectFirst("h1");
     if (titleEl) name = (titleEl.text || "").trim();
     if (!name) {
       var og = doc.selectFirst('meta[property="og:title"]');

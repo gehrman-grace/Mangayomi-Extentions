@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.comix.png",
     typeSource: "single",
     itemType: 0,
-    version: "0.2.1",
+    version: "0.2.2",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -27,8 +27,6 @@ const mangayomiSources = [
 class DefaultExtension extends MProvider {
   constructor() {
     super();
-    this.cachedKey = null;
-    this.keyTried = false;
   }
 
   get siteBase() {
@@ -61,12 +59,6 @@ class DefaultExtension extends MProvider {
     };
   }
 
-  async getText(url, headers) {
-    const res = await new Client().get(url, headers || { Referer: this.siteBase + "/" });
-    if (res.statusCode !== 200) throw new Error(`Comix ${res.statusCode} for ${url}`);
-    return res.body || "";
-  }
-
   resolve(url, base) {
     if (url.indexOf("http") === 0) return url;
     if (url.charAt(0) === "/") return this.siteBase + url;
@@ -76,141 +68,15 @@ class DefaultExtension extends MProvider {
 
   // ---- Site key -------------------------------------------------------------
   //
-  // /api/v1 answers only to requests signed with the key the web app loads from
-  // its own bundle (prefix + 32-byte inner/outer vectors + a 1024-byte mask).
-  // The key is read from the live bundle, and the values pinned below are the
-  // fallback for a build where that read fails.
-
-  async siteKey() {
-    if (this.cachedKey) return this.cachedKey;
-    if (!this.keyTried) {
-      this.keyTried = true;
-      try {
-        this.cachedKey = await this.readSiteKey();
-      } catch (error) {
-        this.cachedKey = null;
-      }
-    }
-    return this.cachedKey || this.pinnedKey();
-  }
+  // /api/v1 only answers requests signed with a key the web app builds in its
+  // own bundle. That builder is an obfuscated VM in the site's "secure" chunk
+  // which compiles code at run time, so it cannot be evaluated in this
+  // extension's runtime; the key is pinned below instead. When comix.to
+  // rotates it every call answers "Invalid token", and the pinned values have
+  // to be replaced (see api()).
 
   pinnedKey() {
     return this.buildKey("w54", this.decodeBase64("TSnnxixlcqRB44ITn/wVsxbX5KoyHlkCTLd+o9J1aek5p4nYAasySKFC0S696PwFXG15EoVJHTOrH/r019u8OAqRoGFgKuQ56iXl68FkhE7QeLSxO4JO2SjlE3tWu1vzKrDNMNfUqu3Ip1h++AEeNfODAxUGaia58oM9HRlVlVtHY+Z58+fg3j3kNEYnd1RIBaI/K+d6T/TkORDmU2AK5NFo0zSbYTulaezV0OxPbIplPPzT6tJUVmN14WgVrXAIcKvJdiw/HyfJUaZTVQn4PuaRjGj7l5H3UOaAuzjL72tsNy1pPzvm+1EF6ZPWdtiiEnEPa2LoXR8CB+0XBDh7wJTZ+u1HASAFNBd9XmKAFfsx+Y7HGAGrwx77ajcrJUGlu/Uvc3yqjbtXgVovW9gg7z3P0BO3Hw83GKx2v3feReASA6/8Lgetfcw+kIGv7tWDAUIii+sHioczFi8rmnIidqBv5lypFnOgfgdY7fJmfX7X59O1sIraxWjLYAQu8TzME60+Z8RxbiBCkLVmJq8I9wxFEVPClgGb7By2lKej49YSsYCBKCOixmWXFFe8EpglH7cdRhfeq9G6zSB4ipZx/tHTyiDACfUg1AyzQUiyU5F+fl3IXa6m2cgP3KoeCvwLXJ7Ch4MEC2QqkDhlGSi2AhKSCvHdYo/Gl78suEf5X1QhdzQmVK7RuPjQba1v+S71ukG0EoKXCXVOabNN41T4M5LjWypiLguNUcMihVEb9SqV765GqtrRE6DSVDY99mzytIBbg4YfT9cOBm++htxUN2/6Wt/S71OrTcsn+cxE4aZmRaEkt7MmW9tpkOWbZO0Lgjf0XIHDNlkGFkdX4m/RpRiO5K6x0SnEKrsVSHQb8mbXhj2nMiQiOsGnYVa7opluypNZ5oC5dPlRyP5bYjNkFc+8iBMFJ9u1dgc/3kAubGvbyK34AB0RQLASiFIGO2P4EM2rqUdcaOPZ5Q7v0p3lRcmCQkBplMcUEvCNT4oWKcGgSsvvThBI0cJg3xp8COYrk3i8Zb7+Ue+i089ZZdFpude66GY4qgrd1kaBvrSppkycr1O+NsM5muxN3nsQYJuT1qgPLksob6HRO1mzCohY0z/w8dXvB17lYLX2LWKFiafrHLAtMXLmWD1fU9qIChA1rMDrR7bQPKATNv6KA44AN0Ual9zJytqNY941k0aC1qTzqGwa68kwDdRWUhzGQOSDdUyhSvR+Kba7NuOigrn6eNbLMuILa37yX77g35Ex8zrKrT1EFPQ2gvUuBIOuuoBdW4A6KC/nRTnwP8jNHtkW6+5ilHXMXbZXyqALeQYXG+w4qDUYIBEVWojvp1oQ0Y2zd0f601DbkXj7HG1lq4r/f77F8B6oL3ZTFMAPpDekMABQ+8HNUzQ0reRXSw3uTT03rQvyGpfGxVhFirfKmyQZP/+y9S3NZX3nrJ1nLSMrRtY="));
-  }
-
-  async readSiteKey() {
-    const home = await this.getText(this.siteBase + "/");
-    const main = /src="([^"]*\/dist\/main-[^"]+\.js)"/.exec(home);
-    if (!main) throw new Error("Comix: main bundle not found");
-    const mainUrl = this.resolve(main[1]);
-    const mainSrc = await this.getText(mainUrl);
-    // The key has moved between the apicore and secure chunks over time, so
-    // every chunk that may hold it is tried in turn.
-    const bundles = [];
-    for (const pattern of [/\.\/(secure-[\w-]+\.js)/, /\.\/(apicore-[\w-]+\.js)/]) {
-      const found = pattern.exec(mainSrc);
-      if (found) bundles.push(found[1]);
-    }
-    let material = null;
-    for (const bundle of bundles) {
-      try {
-        const source = await this.getText(this.resolve(bundle, mainUrl));
-        material = this.extractMaterial(source);
-      } catch (error) {
-        material = null;
-      }
-      if (material) break;
-    }
-    if (!material) throw new Error("Comix: site key not found in bundle");
-    return this.buildKey(material.kid, material.material);
-  }
-
-  // The bundle is an ES module; the import/export lines are replaced with the
-  // same shims the page's module loader provides, then it is evaluated once and
-  // scanned for the object exposing the key.
-  extractMaterial(source) {
-    const root = typeof globalThis !== "undefined" ? globalThis : this;
-    root.__comixN = (a, b) => {
-      const out = {};
-      for (const key in a) Object.defineProperty(out, key, { get: a[key], enumerable: true });
-      if (!b) Object.defineProperty(out, Symbol.toStringTag, { value: "Module" });
-      return out;
-    };
-    root.__comixR = (a, b, c) => {
-      c = a != null ? Object.create(Object.getPrototypeOf(a)) : {};
-      const source = b || a;
-      if (source && (typeof source === "object" || typeof source === "function")) {
-        for (const key of Object.getOwnPropertyNames(source)) {
-          if (!Object.prototype.hasOwnProperty.call(c, key) && key !== "default") {
-            Object.defineProperty(c, key, { get: () => source[key], enumerable: true });
-          }
-        }
-      }
-      Object.defineProperty(c, "default", { value: a, enumerable: true });
-      return c;
-    };
-    root.__comixT = (fn) => {
-      let module;
-      return () => {
-        if (!module) {
-          module = { exports: {} };
-          fn(module.exports, module);
-          fn = null;
-        }
-        return module.exports;
-      };
-    };
-
-    const script = String(source)
-      .replace(
-        /import\{n as ([\w$]+),r as ([\w$]+),t as ([\w$]+)\}from"[^"]*";?/g,
-        "const $1=globalThis.__comixN,$2=globalThis.__comixR,$3=globalThis.__comixT;"
-      )
-      .replace(/export\{[^}]*\};?/g, "");
-    try {
-      (0, eval)(script);
-    } catch (error) {
-      // The module may fail after the key has been registered.
-    }
-
-    // The key object sits either on the global itself or inside the chunk's
-    // own shared namespace (vmn… objects), so both levels are scanned.
-    const queues = [root];
-    const seen = [];
-    while (queues.length) {
-      const holder = queues.shift();
-      if (!holder || seen.indexOf(holder) >= 0) continue;
-      seen.push(holder);
-      let names;
-      try {
-        names = Object.getOwnPropertyNames(holder);
-      } catch (error) {
-        continue;
-      }
-      for (const name of names) {
-        let value;
-        try {
-          value = holder[name];
-        } catch (error) {
-          continue;
-        }
-        if (!value || typeof value !== "object") continue;
-        if (typeof value.kid === "string" && typeof value.material === "function") {
-          let material = null;
-          try {
-            material = value.material();
-          } catch (error) {
-            material = null;
-          }
-          if (material && material.length === 1088) {
-            return { kid: value.kid, material: Array.from(material) };
-          }
-          continue;
-        }
-        if (seen.length < 64) queues.push(value);
-      }
-    }
-    return null;
   }
 
   buildKey(kid, material) {
@@ -338,34 +204,29 @@ class DefaultExtension extends MProvider {
   // ---- API -----------------------------------------------------------------
 
   async api(path, params) {
-    let key = await this.siteKey();
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const token = this.signToken(key, path, params);
-      const wire = params
-        .map((param) => encodeURIComponent(param[0]) + "=" + encodeURIComponent(String(param[1])))
-        .join("&");
-      const url = `${this.siteBase}/api/v1${path}?${wire ? wire + "&" : ""}_=${token}`;
-      const res = await new Client().get(url, this.headers);
-      let body;
-      try {
-        body = JSON.parse(res.body || "");
-      } catch (error) {
-        throw new Error(`Comix ${res.statusCode} for ${path}`);
-      }
-      if (body && typeof body.e === "string") {
-        body = JSON.parse(this.decrypt(key, body.e));
-      }
-      if (body && body.status === "ok" && body.result !== undefined) return body.result;
-      if (body && body.code === "invalid_token" && attempt === 0) {
-        // The site redeployed and rotated its key: read it again.
-        this.cachedKey = null;
-        this.keyTried = false;
-        key = await this.siteKey();
-        continue;
-      }
-      throw new Error(`Comix ${res.statusCode} ${(body && body.message) || "error"} for ${path}`);
+    const key = this.pinnedKey();
+    const token = this.signToken(key, path, params);
+    const wire = params
+      .map((param) => encodeURIComponent(param[0]) + "=" + encodeURIComponent(String(param[1])))
+      .join("&");
+    const url = `${this.siteBase}/api/v1${path}?${wire ? wire + "&" : ""}_=${token}`;
+    const res = await new Client().get(url, this.headers);
+    let body;
+    try {
+      body = JSON.parse(res.body || "");
+    } catch (error) {
+      throw new Error(`Comix ${res.statusCode} for ${path}`);
     }
-    throw new Error(`Comix could not sign a request for ${path}`);
+    if (body && typeof body.e === "string") {
+      body = JSON.parse(this.decrypt(key, body.e));
+    }
+    if (body && body.status === "ok" && body.result !== undefined) return body.result;
+    if (body && (body.code === "invalid_token" || body.code === "key_retired")) {
+      throw new Error(
+        "Comix rejected its signed request: comix.to has rotated its API key, so the key pinned in this source is out of date. The extension needs an update."
+      );
+    }
+    throw new Error(`Comix ${res.statusCode} ${(body && body.message) || "error"} for ${path}`);
   }
 
   // ---- Listing -------------------------------------------------------------

@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "",
     "apiUrl": "",
-    "version": "1.0.13",
+    "version": "1.0.14",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
@@ -68,9 +68,12 @@ class DefaultExtension extends MProvider {
     if (pref === true || pref == "true") return true;
 
     var filter = this.filterByName(filters, "Adult Content");
-    if (!filter || !filter.values) return false;
-    var chosen = filter.values[filter.state];
-    return chosen ? chosen.value == "true" : false;
+    if (!filter) return false;
+    if (Array.isArray(filter.values)) {
+      var chosen = filter.values[filter.state];
+      return chosen ? chosen.value == "true" : false;
+    }
+    return filter.state === true || filter.state == "true";
   }
 
   filterByName(filters, name) {
@@ -209,6 +212,21 @@ class DefaultExtension extends MProvider {
     return selected ? selected.value : fallback;
   }
 
+  checkedValues(filters, name) {
+    var filter = this.filterByName(filters, name);
+    if (!filter) return [];
+    var entries = Array.isArray(filter.state) ? filter.state : [filter];
+    var out = [];
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i];
+      if (!entry) continue;
+      if (entry.state === true || entry.state == "true") {
+        if (entry.value != null) out.push(entry.value);
+      }
+    }
+    return out;
+  }
+
   addExactFilter(filterBy, field, values) {
     if (values.length == 0) return;
     filterBy.push(values.map((value) => `${field}:=\`${value}\``).join(" && "));
@@ -231,23 +249,26 @@ class DefaultExtension extends MProvider {
     // manga pages, so every search stays on comics.
     var filterBy = ["hidden:!=true", "medium:=`Comic`"];
 
-    this.addExactFilter(filterBy, "genreIds", this.singleValue(filters, "Genres"));
-    this.addExactFilter(filterBy, "tagIds", this.singleValue(filters, "Tags"));
-    this.addListFilter(filterBy, "type", this.singleValue(filters, "Manga Type"));
-    this.addListFilter(filterBy, "status", this.singleValue(filters, "Publishing Status"));
+    this.addListFilter(filterBy, "genreIds", this.checkedValues(filters, "Genres"));
+    this.addListFilter(filterBy, "tagIds", this.checkedValues(filters, "Tags"));
+    this.addListFilter(filterBy, "type", this.checkedValues(filters, "Manga Type"));
+    this.addListFilter(filterBy, "status", this.checkedValues(filters, "Publishing Status"));
 
-    var year = this.selectedValue(this.filterByName(filters, "Release Year"), "");
-    if (year != "") filterBy.push(`releaseYear:=[${year}]`);
+    var years = this.checkedValues(filters, "Release Year");
+    if (years.length > 0) this.addListFilter(filterBy, "releaseYear", years);
 
-    var minChapters = this.selectedValue(this.filterByName(filters, "Minimum Chapters"), "");
-    if (minChapters != "") filterBy.push(`chapterCount:>=${minChapters}`);
+    var chapterValues = this.checkedValues(filters, "Minimum Chapters")
+      .map((value) => parseInt(value, 10))
+      .filter((value) => !isNaN(value));
+    if (chapterValues.length > 0) {
+      filterBy.push(`chapterCount:>=${Math.max.apply(null, chapterValues)}`);
+    }
 
     if (!this.isAdultEnabled(filters)) {
       filterBy.push("isAdult:=false");
     }
 
-    var officialTranslation = this.selectedValue(this.filterByName(filters, "Official Translation"), "false");
-    if (officialTranslation == "true") {
+    if (this.checkedValues(filters, "Official Translation").length > 0) {
       filterBy.push("officialTranslation:=true");
     }
 
@@ -257,7 +278,8 @@ class DefaultExtension extends MProvider {
     var hasQuery = query != null && query.trim() != "";
     this.addQueryParam(params, "q", hasQuery ? query : "*");
     this.addQueryParam(params, "filter_by", filterBy.join(" && "));
-    this.addQueryParam(params, "sort_by", this.selectedValue(this.filterByName(filters, "Sort By"), "views:desc"));
+    var sortValues = this.checkedValues(filters, "Sort By");
+    this.addQueryParam(params, "sort_by", sortValues.length > 0 ? sortValues[0] : "views:desc");
 
     if (hasQuery) {
       this.addQueryParam(params, "query_by", "title,englishTitle,otherNames,authors");
@@ -271,7 +293,8 @@ class DefaultExtension extends MProvider {
   async search(query, page, filters) {
     filters = filters && filters.length > 0 ? filters : this.getFilterList();
 
-    var timeframe = this.selectedValue(this.filterByName(filters, "Time frame"), "");
+    var frames = this.checkedValues(filters, "Time frame");
+    var timeframe = frames.length > 0 ? frames[0] : "";
     if (timeframe) {
       return await this.trendingSearch(query, page, filters, timeframe);
     }
@@ -306,10 +329,10 @@ class DefaultExtension extends MProvider {
   async trendingSearch(query, page, filters, timeframe) {
     var limit = 40;
     var offset = (Math.max(parseInt(page), 1) - 1) * limit;
-    var types = this.singleValue(filters, "Manga Type");
-    var typeParam = types.length > 0 ? types.join(",") : "Manga,Manwha,Manhua,OEL";
-    var includedTags = this.singleValue(filters, "Genres").concat(
-      this.singleValue(filters, "Tags")
+    var types = this.checkedValues(filters, "Manga Type");
+    var typeParam = types.length > 0 ? types.join(",") : "Manga,Manhwa,Manhua,OEL";
+    var includedTags = this.checkedValues(filters, "Genres").concat(
+      this.checkedValues(filters, "Tags")
     );
     var slug =
       `/api/home2/popular?offset=${offset}&limit=${limit}` +
@@ -329,12 +352,12 @@ class DefaultExtension extends MProvider {
 
     var narrowed =
       (query != null && query.trim() != "") ||
-      this.singleValue(filters, "Publishing Status").length > 0 ||
-      this.singleValue(filters, "Genres").length > 0 ||
-      this.singleValue(filters, "Tags").length > 0 ||
-      this.selectedValue(this.filterByName(filters, "Release Year"), "") != "" ||
-      this.selectedValue(this.filterByName(filters, "Minimum Chapters"), "") != "" ||
-      this.selectedValue(this.filterByName(filters, "Official Translation"), "false") == "true";
+      this.checkedValues(filters, "Publishing Status").length > 0 ||
+      this.checkedValues(filters, "Genres").length > 0 ||
+      this.checkedValues(filters, "Tags").length > 0 ||
+      this.checkedValues(filters, "Release Year").length > 0 ||
+      this.checkedValues(filters, "Minimum Chapters").length > 0 ||
+      this.checkedValues(filters, "Official Translation").length > 0;
 
     if (narrowed && ranked.length > 0) {
       var ids = ranked.map((item) => "`" + item.id + "`").join(",");
@@ -499,121 +522,70 @@ class DefaultExtension extends MProvider {
     }));
   }
 
-  option(name, value) {
-    return { type_name: "SelectOption", name, value };
+  checkbox(name, value, checked) {
+    return { type_name: "CheckBox", name, value, state: checked === true };
+  }
+
+  checkboxGroup(name, rows) {
+    return {
+      type_name: "GroupFilter",
+      name: name,
+      state: rows.map((row) => this.checkbox(row[0], row[1], row[2])),
+    };
   }
 
   getYearOptions() {
-    var values = [this.option("Any", "")];
+    var rows = [];
     var currentYear = new Date().getFullYear();
     for (var year = currentYear; year >= 1940; year--) {
-      values.push(this.option(`${year}`, `${year}`));
+      rows.push([`${year}`, `${year}`]);
     }
-    return values;
+    return rows;
   }
 
   getFilterList() {
     return [
-      {
-        type_name: "SelectFilter",
-        name: "Time frame",
-        state: 0,
-        values: [
-          this.option("All time", ""),
-          this.option("Daily", "daily"),
-          this.option("Weekly", "weekly"),
-          this.option("Monthly", "monthly"),
-        ],
-      },
-      {
-        type_name: "SelectFilter",
-        name: "Sort By",
-        state: 0,
-        values: [
-          this.option("Popularity", "views:desc"),
-          this.option("Trending", "trending:desc"),
-          this.option("Date Added", "dateAdded:desc"),
-          this.option("Release Date", "released:desc"),
-          this.option("Title A-Z", "title:asc"),
-          this.option("Title Z-A", "title:desc"),
-        ],
-      },
-      {
-        type_name: "SelectFilter",
-        name: "Genres",
-        state: 0,
-        values: [this.option("Any", "")].concat(
-          ATSUMARU_GENRES.map((item) => this.option(item[0], item[1]))
-        ),
-      },
-      {
-        type_name: "SelectFilter",
-        name: "Tags",
-        state: 0,
-        values: [this.option("Any", "")].concat(
-          ATSUMARU_TAGS.map((item) => this.option(item[0], item[1]))
-        ),
-      },
-      {
-        type_name: "SelectFilter",
-        name: "Manga Type",
-        state: 0,
-        values: [this.option("Any", "")].concat(
-          [
-            ["Manga", "Manga"],
-            ["Manhwa", "Manwha"],
-            ["Manhua", "Manhua"],
-            ["OEL", "OEL"],
-          ].map((item) => this.option(item[0], item[1]))
-        ),
-      },
-      {
-        type_name: "SelectFilter",
-        name: "Publishing Status",
-        state: 0,
-        values: [this.option("Any", "")].concat(
-          [
-            ["Ongoing", "Ongoing"],
-            ["Completed", "Completed"],
-            ["Hiatus", "Hiatus"],
-            ["Canceled", "Canceled"],
-          ].map((item) => this.option(item[0], item[1]))
-        ),
-      },
-      {
-        type_name: "SelectFilter",
-        name: "Release Year",
-        state: 0,
-        values: this.getYearOptions(),
-      },
-      {
-        type_name: "SelectFilter",
-        name: "Minimum Chapters",
-        state: 0,
-        values: [
-          this.option("Any", ""),
-          this.option("1+", "1"),
-          this.option("5+", "5"),
-          this.option("10+", "10"),
-          this.option("20+", "20"),
-          this.option("50+", "50"),
-          this.option("100+", "100"),
-          this.option("200+", "200"),
-          this.option("500+", "500"),
-        ],
-      },
-      {
-        type_name: "SelectFilter",
-        name: "Adult Content",
-        state: 0,
-        values: [this.option("Hide", "false"), this.option("Show", "true")],
-      },
-      {
-        type_name: "SelectFilter",
-        name: "Official Translation",
-        state: 0,
-        values: [this.option("Any", "false"), this.option("Only Official", "true")],
-      },
+      this.checkboxGroup("Time frame", [
+        ["All time", ""],
+        ["Daily", "daily"],
+        ["Weekly", "weekly"],
+        ["Monthly", "monthly"],
+      ]),
+      this.checkboxGroup("Sort By", [
+        ["Popularity", "views:desc"],
+        ["Trending", "trending:desc"],
+        ["Date Added", "dateAdded:desc"],
+        ["Release Date", "released:desc"],
+        ["Title A-Z", "title:asc"],
+        ["Title Z-A", "title:desc"],
+      ]),
+      this.checkboxGroup("Genres", ATSUMARU_GENRES),
+      this.checkboxGroup("Tags", ATSUMARU_TAGS),
+      this.checkboxGroup("Manga Type", [
+        ["Manga", "Manga"],
+        ["Manhwa", "Manhwa"],
+        ["Manhua", "Manhua"],
+        ["OEL", "OEL"],
+      ]),
+      this.checkboxGroup("Publishing Status", [
+        ["Ongoing", "Ongoing"],
+        ["Completed", "Completed"],
+        ["Hiatus", "Hiatus"],
+        ["Canceled", "Canceled"],
+      ]),
+      this.checkboxGroup("Release Year", this.getYearOptions()),
+      this.checkboxGroup("Minimum Chapters", [
+        ["1+", "1"],
+        ["5+", "5"],
+        ["10+", "10"],
+        ["20+", "20"],
+        ["50+", "50"],
+        ["100+", "100"],
+        ["200+", "200"],
+        ["500+", "500"],
+      ]),
+      this.checkbox("Adult Content", "true", false),
+      this.checkbox("Official Translation", "true", false),
     ];
   }
 

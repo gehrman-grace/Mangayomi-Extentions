@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangafire.png",
     typeSource: "single",
     itemType: 0,
-    version: "1.0.9",
+    version: "1.2.0",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -24,26 +24,14 @@ const mangayomiSources = [
   },
 ];
 
-// MangaFire signs every /api request with a `vrf` query parameter. The signature
-// is a three-stage byte substitution over the canonical request path; the tables
-// and keys below are the ones the site itself ships. Ported from the keiyoushi
-// VrfSigner interceptor.
-const VRF_TABLE_1 =
-  "yINlmUNho8VYJT+ibTIP+9ESiULpVEtMOoD6U6lRE0R/xwXo/Xp9NrUgC4cw/Lmo33vUyjUE40kUoEWIr/fxfNNcq2s79ShQ5NhNrFnJ4hXPwOu/SuXzIbuTQKGFvfm08E9jvCfqAtoDqvQq3dVWPQFmJjgvkISBeXY3BgANR+yVnjGbcxZ47d6kLNfZPIayTq3/YGySb1KuVZodWp/WGNAO5pfMcpaK53Hhs0allBszaMaxuouOwdxbwgxIw6YunSsXjI05Yi0j9j4eHKfSXR8Ifo/Od+8iamRfCXTyvm7NGRGYdcQ0ywcK/u6RXhrbcCm4t2eCtrDgQVecJGkQ+A==";
-const VRF_KEY_1 = "0Ec58JOY3uBzJK9m3zqIOpdlF7UFiax9DmA=";
-const VRF_TABLE_2 =
-  "IUFltCxD3Oc2cwCgkJffthaOg9cgPUb0LgW6H/VtfcF0kc5F25t+aWj6JH9VOhOaY0rAFdUxlDnl5BLNvwEJvQtP5qcw7vdb/K+chnbwnspSHT8mz5lqwz41TezG0hkO06FTjJZhsyNuFLDpD2ZZxQj/QIRcF90zpmQ7Byu483WsQqUE0C342HL+JXngRB6fRzxRyVTaKu83h7UYTJ0QMt6ixFh6S3F8gqkKwrGTL3jHNBsD45UnifK8+RGtishQV2K3rujLKEkiZxpr2dYcudFW4oFsDKhad3CLBvuyTqsCo4B7mL5IKQ1vXo/MOOvq1I1d8ar9X6Ttu5KF4fZgiA==";
-const VRF_KEY_2 = "AAdjb1iPY8CiDmq9H34tKTBF8a3oDQ==";
-const VRF_TABLE_3 =
-  "NQHlu1/wVO5EmkwQymF810qqY2xG1k2obcas4Z9mCsPEIFl9pRIjFxbJ7ybMHbBckT5Ton85E0FOeHezbh/mjlEYpmpnlXOS8dgrqeq2KfxImTh1YK9y0PeMNhzA1OQzSY9brYOJq/l2QnE/hwOeZIhPixVSKIUlDb5vLcH6RWKxkIEMuP0bDwIqQ71AJJaEaMJL7A6YtyIwoRT+L5v4aZzodN/0+3nOGsfblFjgxSfPzVDjNFeNl5P26+kEC/8AHgdrpAbt3hHz3HrRN1Y6e+JHgF7ncFWnoF0y3THL1S71WgWGCa6KtSzTCCG58n68nTyj2T3Sshk7utqCtMi/ZQ==";
-const VRF_KEY_3 = "DELOJgPsVaCcblDtTGMdHzM=";
+// The site moved its API to /api/v2. Every request needs a short-lived `vrf`
+// token (HMAC-SHA256) and every JSON reply comes back encrypted (AES-256-GCM
+// over raw deflate). The signing and encryption keys are inside the site's
+// polyfill module, so one headless WebView run reads them. Everything else
+// (signing, AES-GCM decryption, raw inflate) runs here in plain JavaScript.
+var MF_SHARED_KEYS = null;
 
 class DefaultExtension extends MProvider {
-  constructor() {
-    super();
-    this._vrfStages = null;
-  }
-
   get siteBase() {
     return String(this.source.baseUrl).replace(/\/+$/, "");
   }
@@ -59,142 +47,561 @@ class DefaultExtension extends MProvider {
     };
   }
 
-  // ---- vrf signer -----------------------------------------------------------
+  // ---- key loading ---------------------------------------------------------
 
-  b64ToBytes(input) {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    const clean = String(input).replace(/[^A-Za-z0-9+/=]/g, "");
-    const out = [];
-    for (let i = 0; i < clean.length; i += 4) {
-      const c0 = chars.indexOf(clean.charAt(i));
-      const c1 = chars.indexOf(clean.charAt(i + 1));
-      const c2 = chars.indexOf(clean.charAt(i + 2));
-      const c3 = chars.indexOf(clean.charAt(i + 3));
-      if (c0 < 0 || c1 < 0) break;
-      const n = (c0 << 18) | (c1 << 12) | ((c2 < 0 ? 0 : c2) << 6) | (c3 < 0 ? 0 : c3);
-      out.push((n >> 16) & 0xff);
-      if (c2 >= 0) out.push((n >> 8) & 0xff);
-      if (c3 >= 0) out.push(n & 0xff);
-    }
-    return out;
-  }
-
-  bytesToB64Url(bytes) {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let out = "";
-    for (let i = 0; i < bytes.length; i += 3) {
-      const b0 = bytes[i];
-      const b1 = i + 1 < bytes.length ? bytes[i + 1] : null;
-      const b2 = i + 2 < bytes.length ? bytes[i + 2] : null;
-      out += chars.charAt(b0 >> 2);
-      out += chars.charAt(((b0 & 3) << 4) | ((b1 === null ? 0 : b1) >> 4));
-      if (b1 === null) break;
-      out += chars.charAt(((b1 & 15) << 2) | ((b2 === null ? 0 : b2) >> 6));
-      if (b2 === null) break;
-      out += chars.charAt(b2 & 63);
-    }
-    return out;
-  }
-
-  utf8Bytes(text) {
-    const out = [];
-    const str = String(text);
-    for (let i = 0; i < str.length; i++) {
-      let code = str.charCodeAt(i);
-      if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
-        const low = str.charCodeAt(i + 1);
-        if (low >= 0xdc00 && low <= 0xdfff) {
-          code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
-          i++;
+  async _readKeysViaWebView() {
+    const script = `(async () => {
+      try {
+        const keys = {};
+        function hexOf(k) {
+          try {
+            var u;
+            if (k instanceof ArrayBuffer) u = new Uint8Array(k);
+            else if (ArrayBuffer.isView(k)) u = new Uint8Array(k.buffer, k.byteOffset, k.byteLength);
+            else return "";
+            var s = "";
+            for (var i = 0; i < u.length; i++) s += ("0" + u[i].toString(16)).slice(-2);
+            return s;
+          } catch (e) { return ""; }
         }
-      }
-      if (code < 0x80) out.push(code);
-      else if (code < 0x800) out.push(0xc0 | (code >> 6), 0x80 | (code & 63));
-      else if (code < 0x10000) out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
-      else
-        out.push(
-          0xf0 | (code >> 18),
-          0x80 | ((code >> 12) & 63),
-          0x80 | ((code >> 6) & 63),
-          0x80 | (code & 63),
+        const proto = globalThis.SubtleCrypto && SubtleCrypto.prototype;
+        if (!proto) throw new Error("WebCrypto is not available");
+        const orig = proto.importKey;
+        proto.importKey = function (format, key, algorithm) {
+          try {
+            var name = algorithm && (algorithm.name || algorithm);
+            keys[name] = hexOf(key);
+          } catch (e) {}
+          return orig.apply(this, arguments);
+        };
+        const candidates = [];
+        try {
+          document.querySelectorAll("link[href],script[src]").forEach(function (el) {
+            candidates.push(el.href || el.src);
+          });
+        } catch (e) {}
+        var poly = candidates.find(function (u) {
+          var su = String(u || "");
+          return su.indexOf("/polyfill-") >= 0 && su.indexOf(".js") >= 0;
+        });
+        if (!poly) {
+          var html = String(document.documentElement.innerHTML || "");
+          var pos = html.indexOf("https:");
+          while (pos >= 0) {
+            var stop = html.indexOf(".js", pos);
+            if (stop > 0) {
+              var cand = html.slice(pos, stop + 3);
+              if (cand.indexOf("/polyfill-") >= 0) { poly = cand; break; }
+            }
+            pos = html.indexOf("https:", pos + 6);
+          }
+        }
+        if (!poly) throw new Error("MangaFire polyfill script was not found");
+        poly = new URL(poly, location.href).href;
+        const site = await import(poly);
+        const sign = Object.values(site).find(function (v) {
+          return typeof v === "function" && v.length === 2;
+        });
+        if (!sign) throw new Error("MangaFire signer was not found");
+        const res = await sign({ url: location.origin + "/api/v2/me" }, function (c) { return c.url; });
+        const vrf = new URL(res.url).searchParams.get("vrf") || "";
+        const prefix = vrf.split(".")[0];
+        window.flutter_inappwebview.callHandler(
+          "setResponse",
+          JSON.stringify({ prefix: prefix, sign: keys.HMAC || "", data: keys["AES-GCM"] || "" }),
         );
+      } catch (e) {
+        try {
+          window.flutter_inappwebview.callHandler("setResponse", "ERR:" + ((e && e.message) || e));
+        } catch (_) {}
+      }
+    })()`;
+    const out = await evaluateJavascriptViaWebview(this.siteBase + "/", {}, [script], 30);
+    const text = String(out || "").trim();
+    if (!text) throw new Error("MangaFire: could not read the site keys in WebView.");
+    if (text.indexOf("ERR:") === 0) throw new Error("MangaFire: " + text.slice(4));
+    const parsed = JSON.parse(text);
+    if (!parsed || !parsed.prefix || !parsed.sign || !parsed.data) {
+      throw new Error("MangaFire: WebView returned incomplete keys.");
+    }
+    return parsed;
+  }
+
+  async _ensureKeys() {
+    if (this._keys) return this._keys;
+    if (MF_SHARED_KEYS) {
+      this._keys = MF_SHARED_KEYS;
+      return this._keys;
+    }
+    this._keys = await this._readKeysViaWebView();
+    MF_SHARED_KEYS = this._keys;
+    return this._keys;
+  }
+
+  // ---- request signing -----------------------------------------------------
+
+  _bytesOf(str) {
+    const out = [];
+    for (let i = 0; i < str.length; i++) out.push(str.charCodeAt(i) & 0xff);
+    return out;
+  }
+
+  _hexToBytes(hex) {
+    const out = [];
+    const s = String(hex || "");
+    for (let i = 0; i + 1 < s.length; i += 2) out.push(parseInt(s.slice(i, i + 2), 16));
+    return out;
+  }
+
+  _b36(n) {
+    const digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+    let out = "";
+    while (n > 0) {
+      out = digits.charAt(n % 36) + out;
+      n = Math.floor(n / 36);
+    }
+    return out || "0";
+  }
+
+  _b64url(bytes) {
+    const t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let out = "";
+    let i = 0;
+    while (i < bytes.length) {
+      const a = bytes[i++];
+      out += t.charAt(a >> 2);
+      if (i === bytes.length) {
+        out += t.charAt((a & 3) << 4);
+        break;
+      }
+      const b = bytes[i++];
+      out += t.charAt(((a & 3) << 4) | (b >> 4));
+      if (i === bytes.length) {
+        out += t.charAt((b & 15) << 2);
+        break;
+      }
+      const c = bytes[i++];
+      out += t.charAt(((b & 15) << 2) | (c >> 6));
+      out += t.charAt(c & 63);
     }
     return out;
   }
 
-  get vrfStages() {
-    if (this._vrfStages) return this._vrfStages;
-    this._vrfStages = [
-      { table: this.b64ToBytes(VRF_TABLE_1), key: this.b64ToBytes(VRF_KEY_1), iv: 0x5a },
-      { table: this.b64ToBytes(VRF_TABLE_2), key: this.b64ToBytes(VRF_KEY_2), iv: 0x35 },
-      { table: this.b64ToBytes(VRF_TABLE_3), key: this.b64ToBytes(VRF_KEY_3), iv: 0xba },
-    ];
-    return this._vrfStages;
+  _vrfFor(path, query) {
+    const period = this._b36(Math.floor(Date.now() / 1000 / 600));
+    const target = path + (query ? "?" + query : "");
+    const mac = this._hmacSha256(
+      this._hexToBytes(this._keys.sign),
+      this._bytesOf(period + "\n" + target),
+    );
+    return this._keys.prefix + "." + period + "." + this._b64url(mac).slice(0, 16);
   }
 
-  vrfSign(path) {
-    let data = this.utf8Bytes(path);
-    const stages = this.vrfStages;
-    for (let s = 0; s < stages.length; s++) {
-      const stage = stages[s];
-      const out = new Array(data.length);
-      let prev = stage.iv;
-      for (let i = 0; i < data.length; i++) {
-        prev = stage.table[(data[i] ^ stage.key[i % stage.key.length] ^ prev) & 0xff];
-        out[i] = prev;
-      }
-      data = out;
-    }
-    return this.bytesToB64Url(data);
+  async _signedRequest(path, query) {
+    const vrf = this._vrfFor(path, query);
+    const url =
+      this.siteBase + path + (query ? "?" + query + "&" : "?") + "vrf=" + encodeURIComponent(vrf);
+    return await new Client().get(url, this.headers);
   }
-
-  // `params` is a list of [name, value] pairs, since names like languages[]
-  // repeat. The signed form sorts by name and numbers the [] entries.
-  vrfFor(path, params) {
-    const sorted = params.slice().sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-    let canonical = path.replace(/^\/api/, "");
-    if (sorted.length) {
-      let lastKey = "";
-      let index = 0;
-      const parts = [];
-      for (let i = 0; i < sorted.length; i++) {
-        let key = sorted[i][0];
-        if (key.slice(-2) === "[]") {
-          if (lastKey !== key) index = 0;
-          lastKey = key;
-          key = key.slice(0, -2) + "[" + index++ + "]";
-        }
-        parts.push(key + "=" + sorted[i][1]);
-      }
-      canonical += "?" + parts.join("&");
-    }
-    return this.vrfSign(canonical);
-  }
-
-  // ---- API -----------------------------------------------------------------
 
   async apiGet(path, params) {
-    let url = this.siteBase + path;
-    const query = [];
-    for (const pair of params || []) {
-      query.push(encodeURIComponent(pair[0]) + "=" + encodeURIComponent(pair[1]));
+    await this._ensureKeys();
+    const query = (params || [])
+      .map((pair) => encodeURIComponent(pair[0]) + "=" + encodeURIComponent(pair[1]))
+      .join("&");
+    let res = await this._signedRequest(path, query);
+    if (res.statusCode === 403) {
+      const body = String(res.body || "");
+      if (body.indexOf("key_retired") >= 0 || body.indexOf("invalid_token") >= 0) {
+        this._keys = null;
+        MF_SHARED_KEYS = null;
+        await this._ensureKeys();
+        res = await this._signedRequest(path, query);
+      }
     }
-    query.push("vrf=" + this.vrfFor(path, params || []));
-    url += (url.indexOf("?") >= 0 ? "&" : "?") + query.join("&");
-
-    const res = await new Client().get(url, this.headers);
     if (res.statusCode === 403) {
       const body = String(res.body || "");
       if (body.indexOf("captcha_required") >= 0) {
-        throw new Error("MangaFire is asking for a captcha. Open this source in the app's WebView, solve it, then retry.");
+        throw new Error(
+          "MangaFire is asking for a captcha. Open this source in the app's WebView, solve it, then retry.",
+        );
       }
-      throw new Error(`MangaFire refused the request (403): ${body.slice(0, 120)}`);
+      throw new Error("MangaFire refused the request (403): " + body.slice(0, 160));
     }
     if (res.statusCode !== 200) {
-      throw new Error(`MangaFire API ${res.statusCode} for ${path}: ${String(res.body || "").slice(0, 160)}`);
+      throw new Error(
+        "MangaFire API " + res.statusCode + " for " + path + ": " + String(res.body || "").slice(0, 160),
+      );
+    }
+    let enc = "";
+    const headers = res.headers || {};
+    for (const k in headers) {
+      if (String(k).toLowerCase() === "x-enc") enc = String(headers[k]);
+    }
+    if (enc === "1") {
+      const plain = this._aesGcmDecrypt(this._bytesOf(res.body || ""), this._hexToBytes(this._keys.data));
+      const jsonText = this._utf8Decode(this._inflateRaw(plain));
+      return JSON.parse(jsonText);
     }
     return JSON.parse(res.body);
   }
+
+  // ---- crypto primitives (QuickJS has no WebCrypto) -------------------------
+
+  _sha256(bytes) {
+    const K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+      0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+      0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+      0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+      0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+      0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+      0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+      0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+      0xc67178f2,
+    ];
+    const H = [
+      0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+      0x5be0cd19,
+    ];
+    const msg = bytes.slice();
+    const bitLen = msg.length * 8;
+    msg.push(0x80);
+    while (msg.length % 64 !== 56) msg.push(0);
+    msg.push(0, 0, 0, 0);
+    msg.push((bitLen >>> 24) & 255, (bitLen >>> 16) & 255, (bitLen >>> 8) & 255, bitLen & 255);
+    const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+    const w = new Array(64);
+    for (let off = 0; off < msg.length; off += 64) {
+      for (let t = 0; t < 16; t++) {
+        w[t] =
+          ((msg[off + t * 4] << 24) |
+            (msg[off + t * 4 + 1] << 16) |
+            (msg[off + t * 4 + 2] << 8) |
+            msg[off + t * 4 + 3]) >>>
+          0;
+      }
+      for (let t = 16; t < 64; t++) {
+        const s0 = (rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3)) >>> 0;
+        const s1 = (rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10)) >>> 0;
+        w[t] = (((w[t - 16] + s0) >>> 0) + ((w[t - 7] + s1) >>> 0)) >>> 0;
+      }
+      let a = H[0],
+        b = H[1],
+        c = H[2],
+        d = H[3],
+        e = H[4],
+        f = H[5],
+        g = H[6],
+        h = H[7];
+      for (let t = 0; t < 64; t++) {
+        const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+        const ch = ((e & f) ^ (~e & g)) >>> 0;
+        const temp1 = ((((h + S1) >>> 0) + ch) >>> 0) + ((K[t] + w[t]) >>> 0) >>> 0;
+        const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+        const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+        const temp2 = (S0 + maj) >>> 0;
+        h = g;
+        g = f;
+        f = e;
+        e = (d + temp1) >>> 0;
+        d = c;
+        c = b;
+        b = a;
+        a = (temp1 + temp2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0;
+      H[1] = (H[1] + b) >>> 0;
+      H[2] = (H[2] + c) >>> 0;
+      H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0;
+      H[5] = (H[5] + f) >>> 0;
+      H[6] = (H[6] + g) >>> 0;
+      H[7] = (H[7] + h) >>> 0;
+    }
+    const out = [];
+    for (let i = 0; i < 8; i++) {
+      out.push((H[i] >>> 24) & 255, (H[i] >>> 16) & 255, (H[i] >>> 8) & 255, H[i] & 255);
+    }
+    return out;
+  }
+
+  _hmacSha256(keyBytes, msgBytes) {
+    let key = keyBytes.slice();
+    if (key.length > 64) key = this._sha256(key);
+    while (key.length < 64) key.push(0);
+    const ipad = [];
+    const opad = [];
+    for (let i = 0; i < 64; i++) {
+      ipad.push(key[i] ^ 0x36);
+      opad.push(key[i] ^ 0x5c);
+    }
+    return this._sha256(opad.concat(this._sha256(ipad.concat(msgBytes))));
+  }
+
+  _aesSbox() {
+    if (this._sboxCache) return this._sboxCache;
+    const sbox = new Array(256);
+    let p = 1;
+    let q = 1;
+    do {
+      p = (p ^ (p << 1) ^ (p & 0x80 ? 0x1b : 0)) & 255;
+      q ^= q << 1;
+      q ^= q << 2;
+      q ^= q << 4;
+      q &= 255;
+      if (q & 0x80) q ^= 9;
+      const x =
+        (q ^
+          ((q << 1) | (q >>> 7)) ^
+          ((q << 2) | (q >>> 6)) ^
+          ((q << 3) | (q >>> 5)) ^
+          ((q << 4) | (q >>> 4))) &
+        255;
+      sbox[p] = x ^ 0x63;
+    } while (p !== 1);
+    sbox[0] = 0x63;
+    this._sboxCache = sbox;
+    return sbox;
+  }
+
+  _gmul(a, b) {
+    let r = 0;
+    for (let i = 0; i < 8; i++) {
+      if (b & 1) r ^= a;
+      const hi = a & 0x80;
+      a = (a << 1) & 255;
+      if (hi) a ^= 0x1b;
+      b >>= 1;
+    }
+    return r & 255;
+  }
+
+  _expandKey(key) {
+    const sbox = this._aesSbox();
+    const nk = key.length / 4;
+    const rounds = nk + 6;
+    const rcon = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36, 0x6c, 0xd8, 0xab, 0x4d, 0x9a];
+    const w = [];
+    for (let i = 0; i < nk; i++) w.push([key[4 * i], key[4 * i + 1], key[4 * i + 2], key[4 * i + 3]]);
+    for (let i = nk; i < 4 * (rounds + 1); i++) {
+      let t = w[i - 1].slice();
+      if (i % nk === 0) {
+        t.push(t.shift());
+        t = t.map((b) => sbox[b]);
+        t[0] ^= rcon[i / nk - 1];
+      } else if (nk > 6 && i % nk === 4) {
+        t = t.map((b) => sbox[b]);
+      }
+      const prev = w[i - nk];
+      w.push(t.map((b, j) => b ^ prev[j]));
+    }
+    return { w: w, rounds: rounds };
+  }
+
+  _encryptBlock(block, sched) {
+    const sbox = this._aesSbox();
+    const w = sched.w;
+    const s = block.slice();
+    const addRound = (round) => {
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) s[c * 4 + r] ^= w[round * 4 + c][r];
+      }
+    };
+    addRound(0);
+    for (let round = 1; round <= sched.rounds; round++) {
+      for (let i = 0; i < 16; i++) s[i] = sbox[s[i]];
+      for (let r = 1; r < 4; r++) {
+        const row = [s[r], s[4 + r], s[8 + r], s[12 + r]];
+        for (let c = 0; c < 4; c++) s[c * 4 + r] = row[(c + r) % 4];
+      }
+      if (round !== sched.rounds) {
+        for (let c = 0; c < 4; c++) {
+          const a0 = s[c * 4],
+            a1 = s[c * 4 + 1],
+            a2 = s[c * 4 + 2],
+            a3 = s[c * 4 + 3];
+          s[c * 4] = (this._gmul(a0, 2) ^ this._gmul(a1, 3) ^ a2 ^ a3) & 255;
+          s[c * 4 + 1] = (a0 ^ this._gmul(a1, 2) ^ this._gmul(a2, 3) ^ a3) & 255;
+          s[c * 4 + 2] = (a0 ^ a1 ^ this._gmul(a2, 2) ^ this._gmul(a3, 3)) & 255;
+          s[c * 4 + 3] = (this._gmul(a0, 3) ^ a1 ^ a2 ^ this._gmul(a3, 2)) & 255;
+        }
+      }
+      addRound(round);
+    }
+    return s;
+  }
+
+  // 12-byte IV, ciphertext, 16-byte tag at the end. Only the keystream is
+  // needed to decrypt, so the tag is skipped.
+  _aesGcmDecrypt(data, key) {
+    if (data.length < 28) throw new Error("MangaFire: encrypted reply is too short.");
+    const iv = data.slice(0, 12);
+    const ct = data.slice(12, data.length - 16);
+    const sched = this._expandKey(key);
+    const out = [];
+    for (let off = 0; off < ct.length; off += 16) {
+      const ctr = iv.concat([0, 0, 0, 0]);
+      const n = Math.floor(off / 16) + 2;
+      ctr[12] = (n >>> 24) & 255;
+      ctr[13] = (n >>> 16) & 255;
+      ctr[14] = (n >>> 8) & 255;
+      ctr[15] = n & 255;
+      const ks = this._encryptBlock(ctr, sched);
+      for (let i = 0; i < 16 && off + i < ct.length; i++) out.push(ct[off + i] ^ ks[i]);
+    }
+    return out;
+  }
+
+  _inflateRaw(data) {
+    let pos = 0;
+    let bitbuf = 0;
+    let bitcnt = 0;
+    const bits = (n) => {
+      while (bitcnt < n) {
+        bitbuf |= (data[pos++] || 0) << bitcnt;
+        bitcnt += 8;
+      }
+      const v = bitbuf & ((1 << n) - 1);
+      bitbuf >>>= n;
+      bitcnt -= n;
+      return v;
+    };
+    const buildHuff = (lengths) => {
+      let max = 0;
+      for (let i = 0; i < lengths.length; i++) if (lengths[i] > max) max = lengths[i];
+      const blCount = new Array(max + 1).fill(0);
+      for (let i = 0; i < lengths.length; i++) if (lengths[i]) blCount[lengths[i]]++;
+      const nextCode = new Array(max + 1).fill(0);
+      let code = 0;
+      for (let b = 1; b <= max; b++) {
+        code = (code + blCount[b - 1]) << 1;
+        nextCode[b] = code;
+      }
+      const map = {};
+      for (let i = 0; i < lengths.length; i++) {
+        const len = lengths[i];
+        if (len) {
+          map[len + ":" + nextCode[len]] = i;
+          nextCode[len]++;
+        }
+      }
+      return { map: map, max: max };
+    };
+    const decodeSym = (h) => {
+      let code = 0;
+      for (let len = 1; len <= h.max; len++) {
+        code = (code << 1) | bits(1);
+        const s = h.map[len + ":" + code];
+        if (s !== undefined) return s;
+      }
+      throw new Error("MangaFire: bad compressed data.");
+    };
+    const out = [];
+    let fixedLit = null;
+    let fixedDist = null;
+    const fixed = () => {
+      if (!fixedLit) {
+        const l = new Array(288);
+        let i = 0;
+        for (; i < 144; i++) l[i] = 8;
+        for (; i < 256; i++) l[i] = 9;
+        for (; i < 280; i++) l[i] = 7;
+        for (; i < 288; i++) l[i] = 8;
+        fixedLit = buildHuff(l);
+        const d = new Array(32).fill(5);
+        fixedDist = buildHuff(d);
+      }
+      return { lit: fixedLit, dist: fixedDist };
+    };
+    const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+    const LEN_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+    const DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+    const DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+    let last = 0;
+    do {
+      last = bits(1);
+      const type = bits(2);
+      if (type === 0) {
+        bitbuf = 0;
+        bitcnt = 0;
+        const len = data[pos] | (data[pos + 1] << 8);
+        pos += 4;
+        for (let i = 0; i < len; i++) out.push(data[pos++]);
+      } else {
+        let huff;
+        if (type === 1) {
+          huff = fixed();
+        } else if (type === 2) {
+          const hlit = bits(5) + 257;
+          const hdist = bits(5) + 1;
+          const hclen = bits(4) + 4;
+          const order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+          const cl = new Array(19).fill(0);
+          for (let i = 0; i < hclen; i++) cl[order[i]] = bits(3);
+          const clh = buildHuff(cl);
+          const lens = [];
+          while (lens.length < hlit + hdist) {
+            const sym = decodeSym(clh);
+            if (sym < 16) lens.push(sym);
+            else if (sym === 16) {
+              const rep = bits(2) + 3;
+              const prev = lens[lens.length - 1];
+              for (let j = 0; j < rep; j++) lens.push(prev);
+            } else if (sym === 17) {
+              const rep = bits(3) + 3;
+              for (let j = 0; j < rep; j++) lens.push(0);
+            } else {
+              const rep = bits(7) + 11;
+              for (let j = 0; j < rep; j++) lens.push(0);
+            }
+          }
+          huff = { lit: buildHuff(lens.slice(0, hlit)), dist: buildHuff(lens.slice(hlit)) };
+        } else {
+          throw new Error("MangaFire: bad compressed block.");
+        }
+        while (true) {
+          const s = decodeSym(huff.lit);
+          if (s < 256) out.push(s);
+          else if (s === 256) break;
+          else {
+            const li = s - 257;
+            const length = LEN_BASE[li] + bits(LEN_EXTRA[li]);
+            const ds = decodeSym(huff.dist);
+            const dist = DIST_BASE[ds] + bits(DIST_EXTRA[ds]);
+            for (let i = 0; i < length; i++) out.push(out[out.length - dist]);
+          }
+        }
+      }
+    } while (!last);
+    return out;
+  }
+
+  _utf8Decode(bytes) {
+    let out = "";
+    let i = 0;
+    while (i < bytes.length) {
+      const c = bytes[i++];
+      if (c < 128) out += String.fromCharCode(c);
+      else if (c < 224) out += String.fromCharCode(((c & 31) << 6) | (bytes[i++] & 63));
+      else if (c < 240) {
+        const c2 = bytes[i++];
+        const c3 = bytes[i++];
+        out += String.fromCharCode(((c & 15) << 12) | ((c2 & 63) << 6) | (c3 & 63));
+      } else {
+        const c2 = bytes[i++];
+        const c3 = bytes[i++];
+        const c4 = bytes[i++];
+        let cp = ((c & 7) << 18) | ((c2 & 63) << 12) | ((c3 & 63) << 6) | (c4 & 63);
+        cp -= 0x10000;
+        out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 1023));
+      }
+    }
+    return out;
+  }
+
+  // ---- API helpers ---------------------------------------------------------
 
   statusCode(status) {
     switch (String(status || "").toLowerCase()) {
@@ -215,16 +622,17 @@ class DefaultExtension extends MProvider {
   }
 
   async listPage(params) {
-    const json = await this.apiGet("/api/titles", params);
-    const items = json.items || [];
+    const json = await this.apiGet("/api/v2/titles", params);
+    const items = json.data || [];
     const meta = json.meta || {};
     return {
       list: items.map((item) => ({
         name: item.title || "",
-        imageUrl: (item.poster && (item.poster.medium || item.poster.large || item.poster.small)) || "",
-        link: this.siteBase + (item.url || `/title/${item.hid}-${item.slug}`),
+        imageUrl:
+          (item.poster && (item.poster.medium || item.poster.large || item.poster.small)) || "",
+        link: this.siteBase + (item.url || "/title/" + item.id),
       })),
-      hasNextPage: meta.hasNext === true,
+      hasNextPage: meta.has_more === true || meta.hasNext === true,
     };
   }
 
@@ -232,10 +640,6 @@ class DefaultExtension extends MProvider {
     return [["languages[]", this.lang]].concat(extra || []);
   }
 
-  // Tapping the source opens the site's browse listing the user asked for:
-  // manhwa only, Action (1) + Adventure (78) included, and 4/7/9/268930
-  // excluded. The site's `content_rating=none` means no rating filter, which
-  // is the API default, so it is not sent.
   async getPopular(page) {
     return this.listPage(
       this.langParam([
@@ -279,8 +683,6 @@ class DefaultExtension extends MProvider {
     };
     const field = (name) => readNumber((byName(name) || {}).state);
 
-    // `authors[]` only takes author ids; a typed name falls back to the
-    // site's keyword search.
     const authorEntry = byName("Author");
     const author = String((authorEntry && authorEntry.state) || "").trim();
     let keyword = query || "";
@@ -296,7 +698,7 @@ class DefaultExtension extends MProvider {
     const ratingFilter = byName("Content rating");
     if (ratingFilter && Array.isArray(ratingFilter.values)) {
       const chosen = ratingFilter.values[ratingFilter.state];
-      if (chosen && chosen.value) params.push(["content_rating", chosen.value]);
+      if (chosen && chosen.value) params.push(["content_ratings[]", chosen.value]);
     }
 
     const genre = picked("Genre");
@@ -312,7 +714,6 @@ class DefaultExtension extends MProvider {
 
     const chapterMin = field("Min chapters");
     const chapterMax = field("Max chapters");
-    // The chapters filter is a count; max only applies above a minimum.
     if (chapterMin) params.push(["min_chap", String(chapterMin)]);
     if (chapterMax) {
       if (!chapterMin) params.push(["min_chap", "1"]);
@@ -323,17 +724,16 @@ class DefaultExtension extends MProvider {
     if (sortFilter && Array.isArray(sortFilter.values)) {
       const sort = sortFilter.values[sortFilter.state];
       if (sort && sort.value) {
-        const [key, direction] = String(sort.value).split(":");
-        params.push(["order[" + key + "]", direction]);
+        const parts = String(sort.value).split(":");
+        params.push(["order[" + parts[0] + "]", parts[1]]);
       }
     }
 
     return this.listPage(this.langParam(params.concat([["page", String(page)], ["limit", "30"]])));
   }
 
-  // /title/{hid}-{slug}; older entries use /manga/{slug}.{hid}
   hidFromUrl(url) {
-    let path = String(url || "")
+    const path = String(url || "")
       .replace(this.siteBase, "")
       .split("?")[0]
       .replace(/\/+$/, "");
@@ -342,14 +742,43 @@ class DefaultExtension extends MProvider {
     return last.split("-")[0];
   }
 
+  slugFromUrl(url) {
+    const path = String(url || "")
+      .replace(this.siteBase, "")
+      .split("?")[0]
+      .replace(/\/+$/, "");
+    const last = path.split("/").filter(Boolean).pop() || "";
+    if (last.indexOf(".") >= 0) return last.split(".")[0];
+    const i = last.indexOf("-");
+    return i >= 0 ? last.slice(i + 1) : "";
+  }
+
   async getDetail(url) {
     const hid = this.hidFromUrl(url);
     if (!hid) throw new Error("Could not read a MangaFire id from " + url);
 
-    const json = await this.apiGet("/api/titles/" + encodeURIComponent(hid));
+    let json;
+    try {
+      json = await this.apiGet("/api/v2/titles/" + encodeURIComponent(hid));
+    } catch (e) {
+      const slug = this.slugFromUrl(url);
+      if (!slug) throw e;
+      const found = await this.apiGet(
+        "/api/v2/titles",
+        this.langParam([
+          ["keyword", slug],
+          ["page", "1"],
+          ["limit", "10"],
+        ]),
+      );
+      const list = (found && found.data) || [];
+      const match = list.find((x) => x.slug === slug) || list[0];
+      if (!match) throw e;
+      json = await this.apiGet("/api/v2/titles/" + encodeURIComponent(match.id));
+    }
     const data = json.data || json;
 
-    const synopsisDoc = new Document(String(data.synopsisHtml || "").replace(/<br\s*\/?>/gi, "\n"));
+    const synopsisDoc = new Document(String(data.synopsis_html || "").replace(/<br\s*\/?>/gi, "\n"));
     let description = synopsisDoc.text;
     const links = synopsisDoc.select("a");
     if (links.length) {
@@ -357,59 +786,101 @@ class DefaultExtension extends MProvider {
       for (const link of links) {
         const label = link.text;
         const href = link.getHref;
-        if (label && href && description.indexOf(label) < 0) extra.push(`${label} - ${href}`);
+        if (label && href && description.indexOf(label) < 0) extra.push(label + " - " + href);
       }
       if (extra.length) description += "\n\n" + extra.join("\n");
     }
+    if (Array.isArray(data.links) && data.links.length) {
+      const extra = [];
+      for (const link of data.links) {
+        if (link && link.url) extra.push((link.name || link.site || "Link") + " - " + link.url);
+      }
+      if (extra.length && description.indexOf(extra[0]) < 0) description += "\n\n" + extra.join("\n");
+    }
 
-    const chapters = [];
+    // The API lists both the official release and the scanlation for each
+    // chapter number. Keep one per number: prefer the non-official entry.
+    const chapterByNumber = new Map();
     let page = 1;
-    let hasNext = true;
-    while (hasNext && page <= 50) {
-      const chunk = await this.apiGet(`/api/titles/${encodeURIComponent(hid)}/chapters`, [
-        ["language", this.lang],
-        ["sort", "number"],
-        ["order", "desc"],
-        ["limit", "200"],
-        ["page", String(page)],
-      ]);
-      const rows = chunk.items || [];
+    let lastPage = 1;
+    do {
+      const chunk = await this.apiGet(
+        "/api/v2/titles/" + encodeURIComponent(hid) + "/chapters",
+        [
+          ["language", this.lang],
+          ["order", "desc"],
+          ["page", String(page)],
+          ["limit", "200"],
+          ["with_total", "1"],
+        ],
+      );
+      const rows = chunk.data || [];
       for (const row of rows) {
+        const isOfficial = row.type === "official";
+        const key =
+          row.number != null && row.number !== "" ? "n:" + row.number : "id:" + row.id;
+        const existing = chapterByNumber.get(key);
+        if (existing && (!existing.isOfficial || isOfficial)) continue;
         const id = String(row.id);
-        const number = row.number != null ? `Ch. ${row.number}` : "Chapter";
-        const name = row.name ? `${number}: ${String(row.name).trim()}` : number;
+        const number = row.number != null ? "Ch. " + row.number : "Chapter";
+        const name = row.name ? number + ": " + String(row.name).trim() : number;
         const chapter = {
           name: name,
           url: id,
-          dateUpload: row.createdAt ? String(row.createdAt * 1000) : null,
+          dateUpload: row.created_at ? String(row.created_at * 1000) : null,
         };
-        if (row.type === "official") chapter.scanlator = "Official";
-        chapters.push(chapter);
+        if (isOfficial) chapter.scanlator = "Official";
+        chapterByNumber.set(key, { chapter: chapter, isOfficial: isOfficial });
       }
-      hasNext = !!(chunk.meta && chunk.meta.hasNext) && rows.length > 0;
+      const meta = chunk.meta || {};
+      lastPage = Number(meta.last_page) || 1;
       page++;
+    } while (page <= lastPage && page <= 50);
+    const chapters = Array.from(chapterByNumber.values()).map((entry) => entry.chapter);
+
+    const genre = [];
+    if (data.type) genre.push(String(data.type).replace(/^./, (c) => c.toUpperCase()));
+    for (const group of [data.genres, data.demographics, data.themes]) {
+      for (const g of group || []) if (g && g.name) genre.push(g.name);
     }
 
     return {
       name: data.title || "",
       link: this.siteBase + (data.url || "/title/" + hid),
-      imageUrl: (data.poster && (data.poster.large || data.poster.medium || data.poster.small)) || "",
+      imageUrl:
+        (data.poster && (data.poster.large || data.poster.medium || data.poster.small)) || "",
       description: description,
-      author: (data.authors || []).map((a) => a.title).filter(Boolean).join(", "),
-      artist: (data.artists || []).map((a) => a.title).filter(Boolean).join(", "),
+      author: (data.authors || []).map((a) => a.name).filter(Boolean).join(", "),
+      artist: (data.artists || []).map((a) => a.name).filter(Boolean).join(", "),
       status: this.statusCode(data.status),
-      genre: (data.genres || []).map((g) => g.title).filter(Boolean),
+      genre: genre,
       chapters: chapters,
     };
   }
 
   async getPageList(chapterId) {
-    const id = String(chapterId).replace(/^.*\//, "").split("-")[0];
-    const json = await this.apiGet("/api/chapters/" + encodeURIComponent(id));
-    const pages = (json.data && json.data.pages) || [];
+    let id = String(chapterId || "").trim();
+    if (id.indexOf("/") >= 0) id = id.split("/").filter(Boolean).pop() || "";
+    if (id.indexOf("-") >= 0) id = id.split("-")[0];
+    if (/^\d+$/.test(id)) {
+      throw new Error("MangaFire chapter ids changed. Refresh the manga to load chapters again.");
+    }
+    let json;
+    try {
+      json = await this.apiGet("/api/v2/chapters/" + encodeURIComponent(id));
+    } catch (e) {
+      throw new Error(
+        "MangaFire could not load this chapter. Refresh the manga and try again. (" + e.message + ")",
+      );
+    }
+    const data = json.data || {};
+    const pages = (data.pages && (data.pages.items || data.pages)) || [];
     if (!pages.length) throw new Error("MangaFire returned no pages for this chapter.");
     const headers = { Referer: this.siteBase + "/" };
-    return pages.map((p) => ({ url: typeof p === "string" ? p : p.url, headers: headers }));
+    return pages.map((p) => ({
+      url: typeof p === "string" ? p : p.url,
+      headers: headers,
+    }));
   }
 
   getFilterList() {
@@ -422,8 +893,6 @@ class DefaultExtension extends MProvider {
       values: [option("Any", "")].concat(rows.map((row) => option(row[0], row[1]))),
     });
 
-    // The site's own sections — Genres, Themes, Formats, Demographic — as one
-    // list; the sheet's search field narrows it.
     const genres = [
       ["Action", "1"],
       ["Adult", "268929"],

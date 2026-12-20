@@ -78,7 +78,7 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/javascript/manga/src/en/atsumaru.js",
     "apiUrl": "",
-    "version": "1.0.12",
+    "version": "1.0.13",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,

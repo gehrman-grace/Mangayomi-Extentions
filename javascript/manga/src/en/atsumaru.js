@@ -12,7 +12,7 @@ const mangayomiSources = [
     "hasCloudflare": false,
     "sourceCodeUrl": "",
     "apiUrl": "",
-    "version": "1.0.12",
+    "version": "1.0.13",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
@@ -121,7 +121,8 @@ class DefaultExtension extends MProvider {
     if (path == null || path == "") return "";
     var base = this.toImageUrl(path)
       .replace(/\.[a-z0-9]+$/i, "")
-      .replace(/-(small|medium|large)$/i, "");
+      .replace(/-(small|medium|large)$/i, "")
+      .replace(/-w\d+$/i, "");
     return `${base}-${size}.webp`;
   }
 

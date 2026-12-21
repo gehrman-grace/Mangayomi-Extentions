@@ -9,12 +9,12 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangadot.png",
     typeSource: "single",
     itemType: 0,
-    version: "1.0.0",
+    version: "1.0.1",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
     isNsfw: false,
-    hasCloudflare: false,
+    hasCloudflare: true,
     isFullData: false,
     appMinVerReq: "0.5.0",
     additionalParams: "",
@@ -23,6 +23,33 @@ const mangayomiSources = [
     pkgPath: "manga/src/en/mangadot.js",
   },
 ];
+
+const MANGADOT_CF_ERROR =
+  "Cloudflare blocked Mangadot. Open the source in the app WebView once and pass its check, then try again. On Linux, you can also set a Cloudflare bypass URL in Settings > General.";
+
+function headerValue(headers, name) {
+  const target = String(name).toLowerCase();
+  for (const key of Object.keys(headers || {})) {
+    if (String(key).toLowerCase() === target) return String(headers[key] || "");
+  }
+  return "";
+}
+
+function isCloudflareBlock(res) {
+  if (!res) return false;
+  const headers = res.headers || {};
+  if (headerValue(headers, "cf-mitigated").toLowerCase() === "challenge") {
+    return true;
+  }
+  if (res.statusCode !== 403) return false;
+  const body = String(res.body || "");
+  return /<title>\s*Just a moment/i.test(body) || body.indexOf("challenge-platform") >= 0;
+}
+
+function isCloudflareError(error) {
+  const message = String(error && error.message ? error.message : error || "");
+  return /cloudflare|just a moment|cf-mitigated|challenge/i.test(message);
+}
 
 const MANGADOT_GENRES = [
   "Action",
@@ -231,8 +258,15 @@ class DefaultExtension extends MProvider {
   }
 
   async getData(path, headers) {
-    const res = await new Client().get(this.siteBase + path, headers || this.dataHeaders);
+    let res;
+    try {
+      res = await new Client().get(this.siteBase + path, headers || this.dataHeaders);
+    } catch (error) {
+      if (isCloudflareError(error)) throw new Error(MANGADOT_CF_ERROR);
+      throw error;
+    }
     if (res.statusCode !== 200) {
+      if (isCloudflareBlock(res)) throw new Error(MANGADOT_CF_ERROR);
       throw new Error(
         "Mangadot request failed (" + res.statusCode + "): " + String(res.body || "").slice(0, 120),
       );
@@ -241,13 +275,35 @@ class DefaultExtension extends MProvider {
   }
 
   async getApi(path, headers) {
-    const res = await new Client().get(this.apiBase + path, headers || this.apiHeaders);
+    let res;
+    try {
+      res = await new Client().get(this.apiBase + path, headers || this.apiHeaders);
+    } catch (error) {
+      if (isCloudflareError(error)) throw new Error(MANGADOT_CF_ERROR);
+      throw error;
+    }
     if (res.statusCode !== 200) {
+      if (isCloudflareBlock(res)) throw new Error(MANGADOT_CF_ERROR);
       throw new Error(
         "Mangadot API failed (" + res.statusCode + "): " + String(res.body || "").slice(0, 120),
       );
     }
     return JSON.parse(res.body);
+  }
+
+  async checkPageAccess(page) {
+    let res;
+    try {
+      res = await new Client().head(page.url, page.headers);
+    } catch (error) {
+      if (isCloudflareError(error)) throw new Error(MANGADOT_CF_ERROR);
+      throw error;
+    }
+    if (res.statusCode === 200 || res.statusCode === 206) return;
+    if (isCloudflareBlock(res) || res.statusCode === 403) {
+      throw new Error(MANGADOT_CF_ERROR);
+    }
+    throw new Error("Mangadot image check failed (" + res.statusCode + "): " + page.url);
   }
 
   statusCode(status) {
@@ -461,7 +517,7 @@ class DefaultExtension extends MProvider {
     });
     const images = Array.isArray(data.images) ? data.images : [];
     if (!images.length) throw new Error("Mangadot returned no pages.");
-    return images.map((img) => {
+    const pages = images.map((img) => {
       const imageUrl = String(img.url || "");
       return {
         url: imageUrl.indexOf("http://") === 0 || imageUrl.indexOf("https://") === 0
@@ -473,6 +529,8 @@ class DefaultExtension extends MProvider {
         },
       };
     });
+    await this.checkPageAccess(pages[0]);
+    return pages;
   }
 
   getFilterList() {

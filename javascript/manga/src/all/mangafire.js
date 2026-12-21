@@ -9,7 +9,7 @@ const mangayomiSources = [
       "https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/image/Manga/en.mangafire.png",
     typeSource: "single",
     itemType: 0,
-    version: "1.2.0",
+    version: "1.2.1",
     dateFormat: "",
     dateFormatLocale: "",
     isManga: true,
@@ -49,7 +49,30 @@ class DefaultExtension extends MProvider {
 
   // ---- key loading ---------------------------------------------------------
 
+  async _findPolyfillUrl() {
+    const res = await new Client().get(this.siteBase + "/", {
+      Accept: "text/html,application/xhtml+xml",
+    });
+    const html = String((res && res.body) || "");
+    const match =
+      html.match(/https?:\/\/[^"'\s<>]*polyfill-[^"'\s<>]*\.js/) ||
+      html.match(/[^"'\s<>]*polyfill-[^"'\s<>]*\.js/);
+    if (!match) {
+      throw new Error("MangaFire: could not find the site script.");
+    }
+    let url = match[0];
+    if (url.indexOf("//") === 0) {
+      url = "https:" + url;
+    } else if (url.indexOf("http://") !== 0 && url.indexOf("https://") !== 0) {
+      if (url.charAt(0) !== "/") url = "/" + url;
+      url = this.siteBase + url;
+    }
+    return url;
+  }
+
   async _readKeysViaWebView() {
+    const polyUrl = await this._findPolyfillUrl();
+    const origin = this.siteBase;
     const script = `(async () => {
       try {
         const keys = {};
@@ -74,41 +97,20 @@ class DefaultExtension extends MProvider {
           } catch (e) {}
           return orig.apply(this, arguments);
         };
-        const candidates = [];
-        try {
-          document.querySelectorAll("link[href],script[src]").forEach(function (el) {
-            candidates.push(el.href || el.src);
-          });
-        } catch (e) {}
-        var poly = candidates.find(function (u) {
-          var su = String(u || "");
-          return su.indexOf("/polyfill-") >= 0 && su.indexOf(".js") >= 0;
-        });
-        if (!poly) {
-          var html = String(document.documentElement.innerHTML || "");
-          var pos = html.indexOf("https:");
-          while (pos >= 0) {
-            var stop = html.indexOf(".js", pos);
-            if (stop > 0) {
-              var cand = html.slice(pos, stop + 3);
-              if (cand.indexOf("/polyfill-") >= 0) { poly = cand; break; }
-            }
-            pos = html.indexOf("https:", pos + 6);
-          }
-        }
-        if (!poly) throw new Error("MangaFire polyfill script was not found");
-        poly = new URL(poly, location.href).href;
-        const site = await import(poly);
+        const site = await import(${JSON.stringify(polyUrl)});
         const sign = Object.values(site).find(function (v) {
           return typeof v === "function" && v.length === 2;
         });
         if (!sign) throw new Error("MangaFire signer was not found");
-        const res = await sign({ url: location.origin + "/api/v2/me" }, function (c) { return c.url; });
+        const res = await sign({ url: ${JSON.stringify(origin)} + "/api/v2/me" }, function (c) { return c.url; });
         const vrf = new URL(res.url).searchParams.get("vrf") || "";
         const prefix = vrf.split(".")[0];
+        if (!prefix || !keys.HMAC || !keys["AES-GCM"]) {
+          throw new Error("MangaFire keys were not captured");
+        }
         window.flutter_inappwebview.callHandler(
           "setResponse",
-          JSON.stringify({ prefix: prefix, sign: keys.HMAC || "", data: keys["AES-GCM"] || "" }),
+          JSON.stringify({ prefix: prefix, sign: keys.HMAC, data: keys["AES-GCM"] }),
         );
       } catch (e) {
         try {
@@ -116,9 +118,16 @@ class DefaultExtension extends MProvider {
         } catch (_) {}
       }
     })()`;
-    const out = await evaluateJavascriptViaWebview(this.siteBase + "/", {}, [script], 30);
+    const out = await evaluateJavascriptViaWebview(
+      this.siteBase + "/robots.txt",
+      {},
+      [script],
+      45,
+    );
     const text = String(out || "").trim();
-    if (!text) throw new Error("MangaFire: could not read the site keys in WebView.");
+    if (!text) {
+      throw new Error("MangaFire: the WebView did not answer. Check your connection and retry.");
+    }
     if (text.indexOf("ERR:") === 0) throw new Error("MangaFire: " + text.slice(4));
     const parsed = JSON.parse(text);
     if (!parsed || !parsed.prefix || !parsed.sign || !parsed.data) {

@@ -1,4 +1,4 @@
-<p align="center">Mangayomi Grey Extensions</p>
+# <p align="center">Mangayomi Grey Extensions</p>
 
 <p align="center">
   <b>Manga, Anime and Novel sources for Mangayomi — one clean extension repository.</b><br/>

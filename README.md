@@ -1,4 +1,4 @@
-# 🌌 Mangayomi Grey Extensions
+# Mangayomi Grey Extensions
 
 <p align="center">
   <b>Manga, Anime and Novel sources for Mangayomi — one clean extension repository.</b><br/>
@@ -14,41 +14,41 @@
 
 ---
 
-## ✨ What is inside?
+##  What is inside?
 
 | Type | What you get |
 | --- | --- |
-| 📚 **Manga** | MangaFire and more manga sources |
-| 🎬 **Anime** | Anime streaming sources |
-| 📖 **Novel** | Light novel and web novel sources |
+|  **Manga** | MangaFire and more manga sources |
+|  **Anime** | Anime streaming sources |
+|  **Novel** | Light novel and web novel sources |
 
-## 🚀 Add this repo to Mangayomi
+##  Add this repo to Mangayomi
 
 Open **Browse → Extensions → Repository**, tap the **+** button and paste the URL for the content you want.
 
-### 📚 Manga extensions
+###  Manga extensions
 
 ```text
 https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/index.json
 ```
 
-### 🎬 Anime extensions
+###  Anime extensions
 
 ```text
 https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/anime_index.json
 ```
 
-### 📖 Novel extensions
+###  Novel extensions
 
 ```text
 https://raw.githubusercontent.com/gehrman-grace/Mangayomi-Extentions/main/novel_index.json
 ```
 
-## 🔧 Recent fix
+##  Recent fix
 
 - **MangaFire** now works with the site's new signed `/api/v2` API. It loads popular, latest, search, details, chapters and pages again.
 
-## 📂 Repository layout
+##  Repository layout
 
 ```text
 index.json         → manga catalogue
@@ -59,6 +59,6 @@ javascript/        → extension source files
 image/             → source icons
 ```
 
-## 💛 Credits
+##  Credits
 
 Built for [Mangayomi](https://github.com/kodjodevf/mangayomi) and maintained by [gehrman-grace](https://github.com/gehrman-grace).
